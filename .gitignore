@@ -1,0 +1,30 @@
+# Developer builds and local tools
+[Bb]in/
+[Oo]bj/
+[Bb]uild/
+[Dd]ist/
+rendered/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.pdb
+*.log
+*.tmp
+TestResults/
+
+# Keep installers and personal data out of the repository
+*.msi
+*.exe
+*.zip
+*.cab
+saved.bin
+.env
+.env.*
+*.pfx
+*.key
+Thumbs.db
+.DS_Store
+
+# The bundled OCR libraries and language data inside runtime/ are required.

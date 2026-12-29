@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.md text eol=lf
+*.cs text eol=lf
+*.csproj text eol=lf
+*.wxs text eol=lf
+*.manifest text eol=lf
+*.cmd text eol=crlf
+docs/TestResults.txt text eol=crlf
+*.ico binary
+*.png binary
+*.dll binary
+*.traineddata binary
+runtime/notices/** -text

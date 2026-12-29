@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>12.0</LangVersion>
+    <UseSharedCompilation>false</UseSharedCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/UI/Art.cs" />
+    <Compile Include="../src/Core/TextTools.cs" />
+    <Compile Include="../src/Core/Writing.cs" />
+    <Compile Include="../src/Core/Geometry.cs" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+</Project>

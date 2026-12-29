@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="72B3A33C-4206-4B74-987F-2B782B29E399" UpgradeCode="D4490383-775B-400F-95D2-8BE85BFFAEBA" Name="Smart Clipboard" Manufacturer="Ayush Kumawat" Language="1033" Version="1.0.0">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Description="Smart Clipboard for Windows x64"/>
+    <Media Id="1" Cabinet="SmartClipboard.cab" EmbedCab="yes"/>
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Smart Clipboard is installed."/>
+    <Icon Id="SmartClipboard.ico" SourceFile="assets/SmartClipboard.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="SmartClipboard.ico"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsDirectory" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="Smart Clipboard">
+            <Component Id="Application" Guid="63965A7B-63F6-47CD-9043-A08E31D660F0" Win64="yes">
+              <RegistryValue Root="HKCU" Key="Software\Ayush\SmartClipboard" Name="InstalledVersion" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+              <File Id="SCExe" Source="bin/Release/net48/SmartClipboard.exe"/>
+              <File Id="SCConfig" Source="bin/Release/net48/SmartClipboard.exe.config"/>
+              <File Id="Engine" Source="bin/Release/net48/tesseract55.dll"/>
+              <File Id="Decoder" Source="bin/Release/net48/leptonica-1.87.0.dll"/>
+              <RemoveFolder Id="RemoveApp" On="uninstall"/>
+            </Component>
+            <Directory Id="DataDir" Name="tessdata">
+              <Component Id="Languages" Guid="BB7DF11A-7A9B-4C49-B04E-83BADDF23E0B" Win64="yes">
+                <RegistryValue Root="HKCU" Key="Software\Ayush\SmartClipboard" Name="OCR" Type="integer" Value="1" KeyPath="yes"/>
+                <File Id="English" Source="bin/Release/net48/tessdata/eng.traineddata"/>
+                <File Id="Hindi" Source="bin/Release/net48/tessdata/hin.traineddata"/>
+                <RemoveFolder Id="RemoveModels" On="uninstall"/>
+              </Component>
+            </Directory>
+            <Directory Id="NoticesDir" Name="notices">
+              <Component Id="ThirdParty" Guid="D3F2749A-CBE7-45B2-9BC0-F58B0DAFC630" Win64="yes">
+                <RegistryValue Root="HKCU" Key="Software\Ayush\SmartClipboard" Name="Notices" Type="integer" Value="1" KeyPath="yes"/>
+                <File Id="EngNotice" Source="bin/Release/net48/notices/English.txt"/>
+                <File Id="HinNotice" Source="bin/Release/net48/notices/Hindi.txt"/>
+                <File Id="EngineNotice" Source="bin/Release/net48/notices/tesseract.txt"/>
+                <File Id="DecoderNotice" Source="bin/Release/net48/notices/leptonica.txt"/>
+                <RemoveFolder Id="RemoveNotices" On="uninstall"/>
+              </Component>
+            </Directory>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="StartLink" Guid="43111529-B3BD-4084-8508-B8DC2DC96677" Win64="yes">
+          <Shortcut Id="SCStart" Name="Smart Clipboard" Target="[INSTALLDIR]SmartClipboard.exe" Description="Open Smart Clipboard in the system tray" WorkingDirectory="INSTALLDIR" Icon="SmartClipboard.ico"/>
+          <RegistryValue Root="HKCU" Key="Software\Ayush\SmartClipboard" Name="StartLink" Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Complete" Title="Smart Clipboard" Level="1">
+      <ComponentRef Id="Application"/>
+      <ComponentRef Id="Languages"/>
+      <ComponentRef Id="ThirdParty"/>
+      <ComponentRef Id="StartLink"/>
+    </Feature>
+  </Product>
+</Wix>

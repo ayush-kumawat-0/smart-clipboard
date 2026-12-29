@@ -1,0 +1,157 @@
+Smart Clipboard 1.0.0
+Linux + Mono, graphical test session, local Tesseract 5
+
+PASS  plain text preserves every character
+PASS  flat paragraph
+PASS  Unicode spaces
+PASS  only whitespace
+PASS  space cleanup with columns
+PASS  blank lines kept
+PASS  plain newlines unchanged
+PASS  case upper
+PASS  case lower
+PASS  all caps to title case
+PASS  title case and acronym
+PASS  newlines and paragraphs
+PASS  headings and list
+PASS  only discretionary hyphens removed
+PASS  Unicode paragraph break
+PASS  do not split on decimal numbers
+PASS  empty input
+PASS  word count ignores spaces
+PASS  blank word count
+PASS  long input
+PASS  whitespace transformations are stable across 500 random samples
+PASS  ignore startup clipboard
+PASS  own write produces no feedback
+PASS  repeated copy gets a fresh revision
+PASS  reject stale preview
+PASS  reject unknown revision
+PASS  accept matching revision
+PASS  all 16 format combinations
+PASS  UTF-16 with emoji, Hindi and code
+PASS  padding ignored
+PASS  blank native buffer
+PASS  whitespace native buffer
+PASS  truncated native buffer
+PASS  native text at exact limit
+PASS  oversized native text
+PASS  null data
+PASS  all five sectors
+PASS  cancel targets
+PASS  hit map across ring
+PASS  work areas, DPI and negative monitor coordinates
+PASS  chip beside pointer
+PASS  duplicate FIFO and most recent first
+PASS  restart and skip
+PASS  refuse to advance on wrong item
+PASS  copy after finishing starts fresh
+PASS  reordering and invalid moves
+PASS  manual queue survives subsequent copies
+PASS  reset live mode
+PASS  history capacity
+PASS  expiration honours cursor
+PASS  live queue cleared with history
+PASS  combine order and repeats
+PASS  combine bounds
+PASS  classify code and links
+PASS  file list payload
+PASS  image dimensions
+PASS  malformed images rejected
+PASS  image pasted as unique PNG without overwriting
+PASS  history draws screenshots and releases thumbnails
+PASS  saved group delete needs confirmation
+PASS  expiration affects recent but not a loaded group
+PASS  combine blocks nontext
+PASS  rich and plain routing
+PASS  image folder vs site
+PASS  no stale delayed restore
+PASS  correct Windows INPUT struct width
+PASS  saved group round trip
+PASS  invalid saved records rejected
+PASS  history selection order and saved queues
+PASS  save failure preserves existing records
+PASS  compare preserves result
+PASS  original comparison blocks paste actions
+PASS  wide letters and emoji wrap without content loss
+PASS  maximum text wraps and scrolls
+PASS  queue finished has no second paste action
+PASS  name accepts spaces and backspace handles a surrogate pair
+PASS  wheel keyboard opening and dismissal
+PASS  pill pause and timeout
+PASS  motion endpoints
+PASS  English corrections and polite question
+PASS  Professional rewrite
+PASS  Casual alternative
+PASS  Two prepared tones differ
+PASS  Agreement and contractions
+PASS  Common past tense mistake
+PASS  Common spelling
+PASS  No edits on a terminal command
+PASS  Exact URL and technical values
+PASS  Spelling suggestion limits
+PASS  Large message bypasses English rules
+PASS  No gratuitous changes to code fences
+PASS  Default shortcut values
+PASS  All 81 shortcut presets avoid overlap
+PASS  Bad settings recover to defaults
+PASS  Settings cancellation leaves live keys unchanged
+PASS  Screen selection works in either direction
+PASS  Accessibility bounds refuse adjacent text
+PASS  OCR TSV to Excel columns
+PASS  Uncertain OCR word aligned with preview
+PASS  TSV keeps code indentation and operators
+PASS  OCR ignores broken rows and layout nodes
+PASS  Hindi OCR text passes through
+PASS  Review edits do not duplicate queue items
+PASS  Quick copy toast opens review
+PASS  tray icon decodes
+PASS  chip, dial and history panel at 100%
+PASS  Plain preview, copy and bounds at 100%
+PASS  LetterCase preview, copy and bounds at 100%
+PASS  OneLine preview, copy and bounds at 100%
+PASS  Paragraphs preview, copy and bounds at 100%
+PASS  Spacing preview, copy and bounds at 100%
+PASS  English preview, copy and bounds at 100%
+PASS  Rewrite preview, copy and bounds at 100%
+PASS  chip, dial and history panel at 125%
+PASS  Plain preview, copy and bounds at 125%
+PASS  LetterCase preview, copy and bounds at 125%
+PASS  OneLine preview, copy and bounds at 125%
+PASS  Paragraphs preview, copy and bounds at 125%
+PASS  Spacing preview, copy and bounds at 125%
+PASS  English preview, copy and bounds at 125%
+PASS  Rewrite preview, copy and bounds at 125%
+PASS  chip, dial and history panel at 150%
+PASS  Plain preview, copy and bounds at 150%
+PASS  LetterCase preview, copy and bounds at 150%
+PASS  OneLine preview, copy and bounds at 150%
+PASS  Paragraphs preview, copy and bounds at 150%
+PASS  Spacing preview, copy and bounds at 150%
+PASS  English preview, copy and bounds at 150%
+PASS  Rewrite preview, copy and bounds at 150%
+PASS  chip, dial and history panel at 200%
+PASS  Plain preview, copy and bounds at 200%
+PASS  LetterCase preview, copy and bounds at 200%
+PASS  OneLine preview, copy and bounds at 200%
+PASS  Paragraphs preview, copy and bounds at 200%
+PASS  Spacing preview, copy and bounds at 200%
+PASS  English preview, copy and bounds at 200%
+PASS  Rewrite preview, copy and bounds at 200%
+PASS  reduced motion at first frame
+PASS  Hover lights most of the whole wedge
+PASS  More button targets explain four actions
+PASS  Style switch updates prepared result
+PASS  No-op previews explain why
+PASS  Large previews calculate a single screen then scroll
+PASS  Settings and more panels at four display scales
+PASS  Screen review returns Windows line breaks
+PASS  Async group save keeps existing groups on failure
+PASS  Setup checker including its own OCR sample
+PASS  Real OCR on light text sample
+PASS  Real OCR on dark text sample
+PASS  Real Hindi model opens and recognises digits
+PASS  Blank dark crop
+PASS  Blank OCR scan does not invent text
+SKIP  Windows native listener and layered surfaces
+PASS 152   FAIL 0
