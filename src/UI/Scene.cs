@@ -15,7 +15,10 @@ namespace SmartClipboard.UI
         internal string Hot = "", Pressed = "";
         internal bool Reduced;
         internal int Time;
-        internal int MotionEnd = 215;
+        internal int MotionEnd = 265;
+        internal virtual bool CanDrag(float x, float y) =>
+            !(this is ToolWheel) && x >= 16 && x <= Width - 16 && y >= 14 && y <= 68 && Hit(x, y) == "";
+        internal float Opacity => Reduced ? 1 : .075f + .925f * Smooth(Time / 168f);
         protected int HoverStart = -500;
         protected readonly List<KeyValuePair<string, RectangleF>> Areas = new List<KeyValuePair<string, RectangleF>>();
         protected Scene(int w, int h) { Width = w; Height = h; }
@@ -68,11 +71,15 @@ namespace SmartClipboard.UI
             {
                 if (!Reduced)
                 {
-                    float scale = .965f + .035f * Pop(time / 182f);
-                    g.TranslateTransform(0, (1 - Ease(time / 135f)) * 4);
+                    bool wheel = this is ToolWheel;
+                    float rest = 1 - Ease(time / 255f);
+                    float scale = 1 - (wheel ? .088f : .027f) * rest;
+                    g.TranslateTransform(0, wheel ? 0 : rest * (Passive ? 6 : 11));
                     Zoom(g, Width / 2f, Height / 2f, scale);
                 }
                 Paint(g);
+                if (!(this is ToolWheel) && !Passive)
+                    Box(g, Width / 2f - 18, 21, 36, 3, 1.5f, Mix(Quiet, Dim, .24f));
             }
             finally { g.Restore(state); }
         }
@@ -80,7 +87,7 @@ namespace SmartClipboard.UI
         protected void Button(Graphics g, string id, string label, float x, float y, float w, float h, bool primary = false, bool on = false, string icon = null)
         {
             Area(id, x, y, w, h);
-            float t = Hot == id ? Progress(HoverStart, 110) : 0;
+            float t = Hot == id ? Progress(HoverStart, 138) : 0;
             Color bg = on ? Peach : primary ? Orange : Soft;
             Color fg = on ? Clay : primary ? Deep : Ink;
             var state = g.Save();
@@ -102,34 +109,50 @@ namespace SmartClipboard.UI
         private readonly int lifetime;
         private int paused = -1, held;
         private int Life => (paused >= 0 ? paused : Time) - held;
-        internal CopyPill(string message = null, int duration = 3300, bool action = false) : base(message == null ? 165 : Math.Min(456, Math.Max(154, 91 + message.Length * 8)), 76)
+        internal CopyPill(string message = null, int duration = 3300, bool action = false) : base(message == null ? 180 : Math.Min(486, Math.Max(182, 114 + message.Length * 8)), 76)
         { Message = message; Tools = message == null; Invokable = Tools || action; lifetime = duration; }
         internal override bool Passive => true;
+        internal override bool CanDrag(float x, float y) => x >= 13 && x <= Width - 13 && y >= 13 && y < 56;
+        internal void Pause(int now)
+        {
+            if (paused < 0)
+                paused = now;
+        }
+        internal void Resume(int now)
+        {
+            if (paused < 0)
+                return;
+            held += now - paused;
+            paused = -1;
+        }
         internal override string Accessible => Tools ? "Copied. Open text tools" : Message;
         internal override bool Done => Life >= lifetime;
         internal override int FrameDelay => base.FrameDelay > 0 || (Life > lifetime - 175 && paused < 0) ? 15 : paused >= 0 ? 0 : Reduced ? Math.Max(30, lifetime - Life) : 75;
         internal override void Hover(string id, int time)
         {
-            if (Invokable && id == "open" && paused < 0)
-                paused = time;
-            if (id == "" && paused >= 0)
-            { held += time - paused; paused = -1; }
+            if (Invokable && id == "open")
+                Pause(time);
+            else
+                Resume(time);
             base.Hover(id, time);
         }
         internal override string Hit(float x, float y) => Invokable && x >= 13 && x <= Width - 13 && y > 13 && y < 56 ? "open" : "";
-        internal float Fade => Reduced ? 1 : Math.Min(1, Math.Max(0, (lifetime - Life) / 155f));
+        internal float Fade => Reduced ? 1 : Smooth((lifetime - Life) / 170f);
         protected override void Paint(Graphics g)
         {
-            float t = Progress(0, 132);
+            float t = Progress(0, 225);
             float h = Hot == "open" ? Progress(HoverStart, 125) : 0;
-            float w = (Width - 27) * (0.55f + 0.45f * t);
+            float w = (Width - 27) * (.84f + .16f * t);
             for (int i = 9; i > 0; i -= 3)
                 Box(g, 14 - i, 17 - i, w + i * 2, 40 + i * 2, 15 + i, Color.FromArgb(4 + (9 - i) * 3, 0, 0, 0));
-            Box(g, 14, 13, w, 42, 15, Mix(Paper, Soft, h), Mix(C(0x464953), Orange, h));
-            Mark(g, 36, 34, 21, Reduced ? 1 : Pop(Time / 190f));
-            if (t > .82f)
+            Box(g, 14, 13, w, 42, 15, Mix(Paper, Soft, h), Mix(C(0x59544D), Orange, h));
+            Mark(g, 36, 34, 21, Reduced ? 1 : Pop(Time / 238f));
+            if (t > .50f)
             {
-                Color colour = Mix(Paper, Ink, Progress(35, 90));
+                Color colour = Mix(Paper, Ink, Progress(45, 144));
+                for (int r = -1; r <= 1; r++)
+                    for (int c = 0; c <= 1; c++)
+                        Dot(g, 14 + w - 17 + c * 4, 34 + 4 * r, .96f, Mix(Quiet, Dim, .58f + .42f * h));
                 if (Tools)
                 {
                     Label(g, h > 0 ? "Tools" : "Copied", 85, 33, 13, colour, true);
@@ -138,7 +161,7 @@ namespace SmartClipboard.UI
                         Stroke(g, 29, 52, 29 + (w - 31) * Math.Max(0, 1 - (float)Life / lifetime), 52, Orange, 1.7f);
                 }
                 else
-                    Label(g, Message, Width / 2 + 14, 33, 12.5f, colour, true);
+                    Label(g, Message, 55, 33, 12.5f, colour, true, Width - 94);
             }
         }
     }
@@ -214,23 +237,23 @@ namespace SmartClipboard.UI
         {
             const float m = Geometry.Mid;
             int chosen = Index(Hot);
-            float hover = Progress(HoverStart, 108);
+            float hover = Progress(HoverStart, 145);
             for (int i = 4; i > 0; --i)
                 Dot(g, m, m + 4, 149 + 3.5f * i, Color.FromArgb(53 - i * 11, 0, 0, 0));
-            Dot(g, m, m, 149, C(0x464850));
+            Dot(g, m, m, 149, C(0x514E48));
             Dot(g, m, m, 147.9f, Deep);
             for (int i = 0; i < 5; i++)
             {
                 float angle = i * 72 - 90;
                 bool active = i == chosen;
                 float fill = active ? .78f + .22f * hover : i == former ? .55f * (1 - hover) : 0;
-                Color top = Mix(C(0x292C34), Pressed == Hot && active ? Orange : C(0xFFB67B), fill);
-                Color bottom = Mix(C(0x1D2027), C(0xFF8146), fill);
+                Color top = Mix(C(0x393733), Pressed == Hot && active ? Orange : C(0xFFB67B), fill);
+                Color bottom = Mix(C(0x282623), C(0xF98C4B), fill);
                 using (var b = new LinearGradientBrush(new PointF(0, 0), new PointF(298, 323), top, bottom))
                     g.FillPath(b, slices[i]);
                 var at = Geometry.Polar(i == 0 ? 98 : i == 2 || i == 3 ? 96 : 100, angle);
                 float x = at.X, y = at.Y;
-                float t = Progress(12 * i, 143);
+                float t = Progress(14 * i, 187);
                 if (i == 2)
                     x += 1;
                 Color color = active ? Deep : Mix(Dim, Ink, t);
@@ -280,7 +303,8 @@ namespace SmartClipboard.UI
                 int y = 79 + 62 * i;
                 bool on = Hot == id;
                 Area(id, 33, y, 370, 58);
-                Box(g, 33, y, 370, 58, 13, on ? Peach : Soft, on ? Orange : (Color?)null);
+                float hot = on ? Progress(HoverStart, 140) : 0;
+                Box(g, 33, y, 370, 58, 13, Mix(Soft, Peach, hot), on ? Mix(Soft, Orange, hot) : (Color?)null);
                 Icon(g, Actions[i].ToString(), 58, y + 28, 20, Orange);
                 Label(g, names[i], 81, y + 18, 13.6f, Ink, true, 290);
                 Label(g, hints[i], 81, y + 38, 11.6f, Dim, false, 292);

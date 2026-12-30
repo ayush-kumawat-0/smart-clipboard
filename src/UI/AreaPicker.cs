@@ -64,7 +64,7 @@ namespace SmartClipboard.UI
         {
             var g = e.Graphics;
             g.DrawImageUnscaled(screen, Point.Empty);
-            using (var dim = new SolidBrush(Color.FromArgb(120, 8, 10, 15)))
+            using (var dim = new SolidBrush(Color.FromArgb(120, 21, 20, 18)))
                 g.FillRectangle(dim, e.ClipRectangle);
             if (box.Width > 0 && box.Height > 0)
             {
@@ -124,11 +124,15 @@ namespace SmartClipboard.UI
         private readonly RichTextBox editor;
         private readonly float scale;
         private readonly int count;
-        private readonly bool original;
+        private readonly bool original, copied;
+        private readonly Timer entrance = new Timer { Interval = 15 };
+        private Point grip;
+        private bool moving;
         private readonly Font normal, buttonFont;
         internal string Result => ScreenText.ForWindows(editor.Text);
-        internal ScreenReview(ScreenText source, Point location, DisplayInfo display)
+        internal ScreenReview(ScreenText source, Point location, DisplayInfo display, bool copied = true, bool animate = false)
         {
+            this.copied = copied;
             Text = "Review screen text";
             AccessibleName = Text;
             BackColor = Paper;
@@ -188,10 +192,55 @@ namespace SmartClipboard.UI
                 return b;
             }
             CancelButton = Add("Close", 232, 91, false);
-            var copy = Add("Copy changes", 333, 155, true);
+            var copy = Add(copied ? "Copy changes" : "Copy text", 333, 155, true);
             editor.TextChanged += (s, e) => copy.Enabled = !string.IsNullOrWhiteSpace(editor.Text) && Result.Length <= TextTools.MaxChars;
             KeyDown += (s, e) => { if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; copy.PerformClick(); } };
-            Shown += (s, e) => editor.Focus();
+            bool fade = animate && !SystemInformation.HighContrast && PasteTarget.Animations;
+            if (fade)
+                Opacity = .10;
+            var clock = new System.Diagnostics.Stopwatch();
+            entrance.Tick += (s, e) =>
+            {
+                float t = Smooth(clock.ElapsedMilliseconds / 180f);
+                Opacity = .1 + .9 * t;
+                if (t >= 1)
+                    entrance.Stop();
+            };
+            Shown += (s, e) =>
+            {
+                Activate();
+                editor.Focus();
+                if (fade)
+                { clock.Start(); entrance.Start(); }
+            };
+        }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left && e.Y < 73 * scale)
+            { grip = e.Location; moving = true; Capture = true; }
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            Cursor = moving || e.Y < 73 * scale ? Cursors.SizeAll : Cursors.Default;
+            if (moving && Capture)
+            {
+                var point = Cursor.Position;
+                Location = Geometry.MoveWindow(Screen.FromPoint(point).WorkingArea, point, grip, Size);
+            }
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            moving = false;
+            Capture = false;
+            base.OnMouseUp(e);
+        }
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            if (!Capture)
+                moving = false;
+            base.OnMouseCaptureChanged(e);
         }
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -199,18 +248,19 @@ namespace SmartClipboard.UI
             var g = e.Graphics;
             Prepare(g, scale);
             Box(g, 1, 1, 504, 353, 1, Paper, Quiet);
+            Box(g, 235, 8, 36, 3, 1.5f, Mix(Quiet, Dim, .24f));
             Mark(g, 33, 31, 22);
             Label(g, "Review screen text", 55, 31, 18, Ink, true, 340);
-            string tip = original ? "Copied from the original text. Edit anything below." : count > 300 ? "Check spelling and symbols. First 300 uncertain words marked." : count > 0 ? "Check the highlighted words before pasting." : "Check numbers and symbols before pasting.";
+            string tip = original ? "Text read directly from the screen. Edit anything below." : count > 300 ? "Check spelling and symbols. First 300 uncertain words marked." : count > 0 ? "Check the highlighted words before pasting." : "Check numbers and symbols before pasting.";
             Label(g, tip, 22, 59, 12.5f, Dim, false, 462);
             Box(g, 17, 77, 472, 203, 12, Soft);
-            Label(g, "Already copied", 23, 317, 12.3f, Clay, true, 195);
+            Label(g, copied ? "Already copied" : "Review before copying", 23, 317, 12.3f, Clay, true, 195);
         }
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
             if (disposing)
-            { normal?.Dispose(); buttonFont?.Dispose(); }
+            { entrance?.Dispose(); normal?.Dispose(); buttonFont?.Dispose(); }
         }
     }
 }

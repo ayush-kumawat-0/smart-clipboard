@@ -42,6 +42,19 @@ namespace SmartClipboard
                 { result += b.Next.Text; b.Advance(b.Next); }
                 return result == "ABA" && b.Next == null;
             }, "Reinstall the app.");
+            Test("Clipboard release and version tracking", () =>
+            {
+                uint version = 4;
+                var result = ClipboardRules.Commit(4, () => true, () => true, () => { ++version; return true; },
+                    () => version, () => true, out uint stamp);
+                return result == ClipStatus.Ready && stamp == 5;
+            }, "Check the installed version.");
+            Test("Paste modes", () =>
+            {
+                var rich = new Clip("sample", html: new byte[] { 1 });
+                return !PastePlan.Intercept(HotAction.Plain, false, rich) &&
+                    !PastePlan.Intercept(HotAction.Original, false, rich) && PastePlan.Intercept(HotAction.Plain, true, rich);
+            }, "Check the installed version.");
             Test("Wheel and full hover colour", () =>
             {
                 var wheel = new ToolWheel(3);
@@ -72,6 +85,18 @@ namespace SmartClipboard
                     using (var host = new FloatingLayer(Cursor.Position, new CopyPill("Checking the display…"), s => { }, false))
                     { host.Show(); Application.DoEvents(); bool visible = host.Visible; host.Close(); return visible; }
                 }, "Try a local Windows desktop.");
+                Test("Screen review editor", () =>
+                {
+                    var location = Cursor.Position;
+                    using (var review = new ScreenReview(new ScreenText("Test 2048"), location, DisplayInfo.At(location)))
+                    {
+                        review.Show();
+                        Application.DoEvents();
+                        bool ready = review.Visible && review.Result == "Test 2048";
+                        review.Close();
+                        return ready;
+                    }
+                }, "Check Windows display settings and RichEdit.");
                 Test("Saved group protection", () =>
                 {
                     byte[] sample = { 12, 34, 56, 78 };
@@ -86,8 +111,8 @@ namespace SmartClipboard
         {
             string report = Run(true, out bool ok);
             Environment.ExitCode = ok ? 0 : 1;
-            MessageBox.Show(report + "\r\n\r\nTry Ctrl + C and Ctrl + Alt + C in a document to check actual copying.",
-                "Smart Clipboard 1.0   ·   " + (ok ? "Setup checks passed" : "Review setup"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            MessageBox.Show(report + "\r\n\r\nUse ordinary sample text to check live copying and paste shortcuts.",
+                "Smart Clipboard 1.0.1   ·   " + (ok ? "Setup checks passed" : "Review setup"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
     }
 }

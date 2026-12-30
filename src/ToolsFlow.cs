@@ -12,7 +12,9 @@ namespace SmartClipboard
     {
         private Preferences options = Preferences.Load();
         private bool modal, readingScreen;
-        private int checkingAccess;
+        private int checkingAccess, spellingActive;
+        private Clip scan;
+        private ScreenText lastScan;
         private static readonly HotAction[] primary = { HotAction.History, HotAction.Next, HotAction.Screen };
         private string busyKey;
         private bool RegisterKeys()
@@ -48,7 +50,7 @@ namespace SmartClipboard
                     return;
                 }
                 options = panel.Draft;
-                if (!RegisterKeys() || !clipboard.Bind(HotAction.Original, true))
+                if (!RegisterKeys() || (options.Plain && !clipboard.Bind(HotAction.Original, true)))
                 {
                     string conflict = busyKey ?? options.Key(HotAction.Original);
                     Release();
@@ -58,6 +60,8 @@ namespace SmartClipboard
                     panel.Error = conflict + " is busy. Pick another shortcut.";
                     return;
                 }
+                if (!options.Plain && backup != null)
+                    Restore();
                 BindPaste();
                 Notify(options.Store() ? "Settings saved" : "Settings apply until you quit.");
             });
@@ -98,12 +102,33 @@ namespace SmartClipboard
                     Review(item, id, target, at, MoreScene.Actions[key[6] - '0'], true);
             });
         }
-        internal static string[] Prepare(string text, Tool tool)
+        internal static string[] Prepare(string text, Tool tool, bool useSpelling = true)
         {
             string clean;
-            using (var spell = new EnglishSpelling())
-                clean = Writing.Correct(text, spell.Check);
+            if (useSpelling)
+            {
+                using (var spell = new EnglishSpelling())
+                    clean = Writing.Correct(text, spell.Check);
+            }
+            else
+                clean = Writing.Correct(text);
             return tool == Tool.English ? new[] { clean } : new[] { Writing.Rewrite(clean, false), Writing.Rewrite(clean, true) };
+        }
+        private async Task<string[]> Suggestions(string text, Tool tool)
+        {
+            // A missing or unresponsive Windows dictionary must never block the editor.
+            if (text.Length <= 4000 && Interlocked.CompareExchange(ref spellingActive, 1, 0) == 0)
+            {
+                var check = Task.Run(() =>
+                {
+                    try { return Prepare(text, tool); }
+                    catch (Exception) { return null; }
+                    finally { Interlocked.Exchange(ref spellingActive, 0); }
+                });
+                if (await Task.WhenAny(check, Task.Delay(560)) == check && check.Result != null)
+                    return check.Result;
+            }
+            return await Task.Run(() => Prepare(text, tool, false));
         }
         private async void Review(Clip item, uint id, PasteTarget target, Point at, Tool tool, bool more)
         {
@@ -113,7 +138,7 @@ namespace SmartClipboard
                 if (item.Text.Length > Writing.Limit)
                 { Notify("Select up to 12,000 characters for English."); return; }
                 var pending = popup;
-                var request = Task.Run(() => Prepare(item.Text, tool));
+                var request = Suggestions(item.Text, tool);
                 try
                 {
                     if (await Task.WhenAny(request, Task.Delay(130)) != request && !closed && pending == popup)
@@ -129,8 +154,10 @@ namespace SmartClipboard
                         Notify("Try a shorter English passage.");
                     return;
                 }
-                if (closed || pending != popup || id != clipboard.Version)
+                if (closed || pending != popup)
                     return;
+                if (id != clipboard.Version)
+                { Notify("New copy detected. Open tools again."); return; }
             }
             var preview = new Preview(item, tool, target != null, results);
             Show(preview, at, a =>
@@ -165,7 +192,7 @@ namespace SmartClipboard
         }
         private async void CopyScreen()
         {
-            if (readingScreen || modal || closed || job != null)
+            if (readingScreen || modal || closed || job != null || writing || dispatching)
                 return;
             readingScreen = true;
             Clear();
@@ -173,6 +200,10 @@ namespace SmartClipboard
             try
             {
                 await Task.Delay(145);
+                if (closed || (popup != null && !popup.Page.Passive))
+                    return;
+                if (popup != null)
+                { Clear(); await Task.Delay(50); }
                 if (closed || popup != null)
                     return;
                 if (backup != null)
@@ -180,14 +211,16 @@ namespace SmartClipboard
                 uint stamp = clipboard.Version;
                 int language = options.Language;
                 modal = true;
+                BindPaste();
                 using (var pixels = AreaPicker.Pick(out var bounds))
                 {
                     modal = false;
-                    if (closed || pixels == null || clipboard.Version != stamp)
+                    BindPaste();
+                    if (closed || pixels == null)
                         return;
                     // Wait for DWM to remove the picker before querying the original control.
                     await Task.Delay(60);
-                    if (closed || clipboard.Version != stamp || popup != null)
+                    if (closed || (popup != null && !popup.Page.Passive))
                         return;
                     var task = ReadArea(pixels, bounds, language);
                     if (await Task.WhenAny(task, Task.Delay(335)) != task && !closed && clipboard.Version == stamp && popup == null)
@@ -196,7 +229,7 @@ namespace SmartClipboard
                         progress = popup;
                     }
                     var result = await task;
-                    if (closed || clipboard.Version != stamp || popup != progress)
+                    if (closed || (popup != null && !popup.Page.Passive))
                         return;
                     if (string.IsNullOrWhiteSpace(result.Text))
                     { Notify("No text detected. Try a closer crop.", 4000); return; }
@@ -204,63 +237,91 @@ namespace SmartClipboard
                     if (text.Length > TextTools.MaxChars)
                     { Notify("Select a smaller area."); return; }
                     var item = new Clip(text);
-                    ClipStatus status = Write(item, stamp, true);
-                    for (int i = 0; status == ClipStatus.Busy && i < 5; i++)
+                    var status = await TryWrite(item, stamp, true, () => popup == progress || popup == null);
+                    if (closed)
+                        return;
+                    // Keep a result for review even if a second copy won the race.
+                    // Review is tied to the history entry, never to a clipboard number.
+                    bool copied = status == ClipStatus.Ready;
+                    scan = item;
+                    lastScan = result;
+                    if (copied)
                     {
-                        await Task.Delay(35);
-                        if (closed || clipboard.Version != stamp || popup != progress)
-                            return;
-                        status = Write(item, stamp, true);
+                        board.Record(item);
+                        copiedFrom = null;
                     }
-                    if (status != ClipStatus.Ready)
-                    { Notify(ClipboardRules.Explain(status)); return; }
-                    board.Record(item);
-                    copiedFrom = null;
+                    else
+                        board.Remember(item);
                     UpdateTip();
-                    uint id = version;
-                    string message = result.Doubts.Count == 0 ? "Text copied   ·   Review  ›" :
+                    if (popup != null && !popup.Page.Passive)
+                        return;
+                    string message = !copied ? "Scan ready   ·   Review to copy  ›" :
+                        result.Doubts.Count == 0 ? "Text copied   ·   Review  ›" :
                         "Copied   ·   Check " + result.Doubts.Count + (result.Doubts.Count == 1 ? " word  ›" : " words  ›");
-                    Show(new CopyPill(message, result.Doubts.Count > 0 ? 9500 : 4500, true), Cursor.Position, k => ReviewScan(result, id, item));
+                    Show(new CopyPill(message, 9000, true), Cursor.Position, k => ReviewScan());
                 }
             }
-            catch (DllNotFoundException) { Notify("OCR needs Visual C++ x64. See Start Here.", 6000); }
+            catch (DllNotFoundException) { Notify("OCR needs Visual C++ x64. See the guide.", 6000); }
             catch (System.IO.FileNotFoundException) { Notify("OCR data missing. Repair the installation.", 5500); }
             catch (System.IO.InvalidDataException) { Notify("Try a smaller screen selection.", 4200); }
             catch (Exception) { Notify("Screen text unavailable. Try a closer crop.", 4200); }
-            finally { modal = false; readingScreen = false; }
+            finally { modal = false; readingScreen = false; BindPaste(); }
         }
-        private void ReviewScan(ScreenText result, uint id, Clip item)
+        private async void ReviewScan()
         {
-            Clear();
-            if (closed || modal || id != clipboard.Version)
+            if (closed || modal)
                 return;
+            Clear();
+            var item = scan;
+            var source = lastScan;
+            if (item == null || source == null)
+            { Notify("Scan expired. Select the text again."); return; }
             modal = true;
             try
             {
-                using (var review = new ScreenReview(result, Cursor.Position, DisplayInfo.At(Cursor.Position)))
+                // Let the original mouse-up and tray menu close before showing a dialog.
+                await Task.Yield();
+                if (closed)
+                    return;
+                if (backup != null)
+                    Restore();
+                BindPaste();
+                uint stamp = clipboard.Version;
+                bool copied = current == item && stamp == version && item.Text == ScreenText.ForWindows(source.Text);
+                string text;
+                var point = Cursor.Position;
+                using (var review = new ScreenReview(source, point, DisplayInfo.At(point), copied, options.Motion))
                 {
                     if (review.ShowDialog() != DialogResult.OK || closed)
                         return;
-                    var text = review.Result;
-                    if (string.IsNullOrWhiteSpace(text) || text.Length > TextTools.MaxChars || text.Contains("\0"))
-                        return;
-                    if (text == item.Text)
-                    { Notify("Already copied"); return; }
-                    var updated = new Clip(text);
-                    var status = Write(updated, id, true);
-                    if (status == ClipStatus.Ready)
-                    {
-                        board.Revise(item, updated);
-                        UpdateTip();
-                        copiedFrom = null;
-                        Notify("Changes copied", 1650);
-                    }
-                    else
-                        Notify(ClipboardRules.Explain(status));
+                    text = review.Result;
+                }
+                if (string.IsNullOrWhiteSpace(text) || text.Length > TextTools.MaxChars || text.Contains("\0"))
+                { Notify("Enter some text within the size limit."); return; }
+                if (text == item.Text && copied && stamp == clipboard.Version)
+                { Notify("Already copied"); return; }
+                var updated = new Clip(text);
+                var status = await TryWrite(updated, stamp, true, () => true);
+                if (closed)
+                    return;
+                if (status == ClipStatus.Ready)
+                {
+                    board.Revise(item, updated);
+                    scan = updated;
+                    lastScan = new ScreenText(text, false);
+                    UpdateTip();
+                    copiedFrom = null;
+                    Notify("Text copied", 1650);
+                }
+                else
+                {
+                    if (item == scan)
+                        lastScan = new ScreenText(text, false);
+                    Notify("Copy cancelled. Use Review last scan.", 4300);
                 }
             }
             catch (Exception) { Notify("Review unavailable. Try copying again."); }
-            finally { modal = false; }
+            finally { modal = false; BindPaste(); }
         }
     }
 }

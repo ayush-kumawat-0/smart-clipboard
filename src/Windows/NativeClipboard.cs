@@ -42,7 +42,11 @@ namespace SmartClipboard.Windows
             if (m.Msg == 0x031D)
                 Changed?.Invoke();
             else if (m.Msg == 0x0312)
-                Command?.Invoke((HotAction)(int)m.WParam);
+            {
+                var action = (HotAction)(int)m.WParam;
+                if (active.Contains(action))
+                    Command?.Invoke(action);
+            }
             base.WndProc(ref m);
         }
         internal Preferences Options = new Preferences();
@@ -227,26 +231,22 @@ namespace SmartClipboard.Windows
                 { Add(png, item.Png); Add(8, item.Dib); }
                 if (buffers.Count == 0)
                     return ClipStatus.Skipped;
-                if (!OpenClipboard(Handle))
-                    return ClipStatus.Busy;
-                try
+                bool Publish()
                 {
-                    if (!ClipboardRules.CanUse(expected, Version))
-                        return ClipStatus.Changed;
                     if (!EmptyClipboard())
-                        return ClipStatus.Failed;
+                        return false;
                     bool ok = true;
                     foreach (var block in buffers)
                     {
                         if (SetClipboardData(block.FormatId, block.Handle) == IntPtr.Zero)
                             ok = false;
                         else
-                            block.Handle = IntPtr.Zero; // ownership transferred
+                            block.Handle = IntPtr.Zero; // Windows owns the block after success.
                     }
-                    newVersion = Version;
-                    return ok ? ClipStatus.Ready : ClipStatus.Failed;
+                    return ok;
                 }
-                finally { CloseClipboard(); }
+                return ClipboardRules.Commit(expected, () => OpenClipboard(Handle), Publish,
+                    CloseClipboard, () => Version, () => OwnsContent, out newVersion);
             }
             catch (Win32Exception) { return ClipStatus.Failed; }
             finally { foreach (var block in buffers) block.Dispose(); }

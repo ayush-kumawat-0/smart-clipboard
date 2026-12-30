@@ -10,9 +10,9 @@ namespace SmartClipboard.UI
     internal static class Art
     {
         // One palette for the copy button, dial, overlay windows and tray.
-        internal static readonly Color Ink = C(0xFAF9F6), Paper = C(0x191B20), Dim = C(0xAFB2BD),
-            Quiet = C(0x393C44), Soft = C(0x25282F), Orange = C(0xFF9657), Peach = C(0x482F26),
-            Clay = C(0xFFB37D), White = Color.White, Deep = C(0x101115);
+        internal static readonly Color Ink = C(0xFAF8F3), Paper = C(0x242321), Dim = C(0xC0BBB4),
+            Quiet = C(0x494641), Soft = C(0x312F2C), Orange = C(0xFFA460), Peach = C(0x4C3527),
+            Clay = C(0xFFBC87), White = Color.White, Deep = C(0x1A1917);
         internal static Color C(int rgb) => Color.FromArgb(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
         internal static Color Mix(Color a, Color b, float t)
         {
@@ -23,6 +23,11 @@ namespace SmartClipboard.UI
         {
             t = Math.Min(1, Math.Max(0, t));
             return 1 - (1 - t) * (1 - t) * (1 - t);
+        }
+        internal static float Smooth(float t)
+        {
+            t = Math.Max(0, Math.Min(1, t));
+            return t * t * (3 - 2 * t);
         }
         internal static float Pop(float t) { t = Math.Min(1, Math.Max(0, t)) - 1; return 1 + 2.2f * t * t * t + 1.2f * t * t; }
         internal static void Prepare(Graphics g, float scale)
@@ -68,7 +73,7 @@ namespace SmartClipboard.UI
         {
             for (int i = 3; i >= 1; --i)
                 Box(g, x - 3 * i, y + 4 - 2 * i, w + 6 * i, h + 4 * i, r + 2 * i, Color.FromArgb(45 - 11 * i, 0, 0, 0));
-            Box(g, x, y, w, h, r, Paper, C(0x41434B));
+            Box(g, x, y, w, h, r, Paper, C(0x504C47));
         }
         internal static void Dot(Graphics g, float x, float y, float r, Color c)
         {

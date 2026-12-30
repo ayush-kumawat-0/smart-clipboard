@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Diagnostics;
 using System.Windows.Forms;
 using SmartClipboard.Windows;
+using SmartClipboard.Core;
 
 namespace SmartClipboard.UI
 {
@@ -13,7 +14,8 @@ namespace SmartClipboard.UI
         private readonly Timer frames = new Timer();
         private readonly Stopwatch clock = new Stopwatch();
         private LayerBuffer buffer;
-        private bool ready, pressing;
+        private bool ready, pressing, movable, dragging;
+        private Point origin, grip;
         private readonly Action<string> execute;
         private int Now => (int)Math.Min(clock.ElapsedMilliseconds, int.MaxValue);
         internal FloatingLayer(Point point, Scene page, Action<string> execute, bool animate = true)
@@ -52,7 +54,7 @@ namespace SmartClipboard.UI
             buffer.Draw(g => { Art.Prepare(g, scale); Page.Draw(g, now); });
             if (Page.Done)
             { Close(); return; }
-            float opacity = Page.Reduced ? 1 : .54f + .46f * Art.Ease(now / 108f);
+            float opacity = Page.Opacity;
             if (Page is CopyPill pill)
                 opacity *= pill.Fade;
             buffer.Present(Handle, Location, (byte)Math.Round(Math.Min(1, opacity) * 255));
@@ -92,14 +94,55 @@ namespace SmartClipboard.UI
             Cursor = id == "" ? Cursors.Default : Cursors.Hand;
             Redraw();
         }
-        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Hover(At(e)); }
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (Visible) Hover(""); }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (pressing && movable)
+            {
+                var point = Cursor.Position;
+                if (!dragging && !Geometry.StartedDrag(origin, point, SystemInformation.DragSize))
+                    return;
+                dragging = true;
+                Page.Pressed = "";
+                Cursor = Cursors.SizeAll;
+                Location = Geometry.MoveWindow(Screen.FromPoint(point).WorkingArea, point, grip, Size);
+                return;
+            }
+            string key = At(e);
+            Hover(key);
+            Cursor = key != "" ? Cursors.Hand :
+                Page.CanDrag(e.X / scale, e.Y / scale) ? Cursors.SizeAll : Cursors.Default;
+        }
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (Visible && !pressing)
+                Hover("");
+        }
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            if (!Capture && pressing && MouseButtons != MouseButtons.None && !Disposing && !IsDisposed)
+            {
+                pressing = dragging = movable = false;
+                Page.Pressed = "";
+                if (Page is CopyPill pill)
+                    pill.Resume(Now);
+                Redraw();
+            }
+        }
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left)
             { Close(); return; }
             pressing = true;
+            dragging = false;
+            movable = Page.CanDrag(e.X / scale, e.Y / scale);
+            origin = Cursor.Position;
+            grip = e.Location;
+            if (movable && Page is CopyPill pill)
+                pill.Pause(Now);
             Capture = true;
             Page.Pressed = At(e);
             Redraw();
@@ -112,6 +155,17 @@ namespace SmartClipboard.UI
             pressing = false;
             Capture = false;
             var key = At(e);
+            if (Page is CopyPill pill && key != "open")
+                pill.Resume(Now);
+            if (dragging)
+            {
+                dragging = movable = false;
+                Page.Pressed = "";
+                Page.Hover(key, Now);
+                Cursor = key == "" ? Cursors.SizeAll : Cursors.Hand;
+                Redraw();
+                return;
+            }
             var initial = Page.Pressed;
             Page.Pressed = "";
             if (!ClientRectangle.Contains(e.Location) || (Page is ToolWheel && key == ""))

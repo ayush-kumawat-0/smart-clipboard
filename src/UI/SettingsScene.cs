@@ -10,10 +10,10 @@ namespace SmartClipboard.UI
     {
         internal Preferences Draft;
         internal string Error;
-        private static readonly string[] Titles = { "Show button after copying", "Animate menus", "Paste plain text with Ctrl + V" };
+        private static readonly string[] Titles = { "Show button after copying", "Animate menus", "Smart paste with Ctrl + V" };
         private static readonly string[] Shortcuts = { "Clipboard history", "Paste next in queue", "Copy screen text", "Keep formatting" };
         private int switching = -1, switched = -500;
-        internal SettingsScene(Preferences p) : base(438, 541) { Draft = Preferences.Parse(p.Encode()); }
+        internal SettingsScene(Preferences p) : base(438, 565) { Draft = Preferences.Parse(p.Encode()); }
         internal override string Accessible => "Smart Clipboard settings. Select a shortcut to cycle through options. Save or Escape to cancel.";
         internal override bool Activate(string key)
         {
@@ -39,7 +39,7 @@ namespace SmartClipboard.UI
         }
         protected override void Paint(Graphics g)
         {
-            Card(g, 16, 14, 406, 505, 23);
+            Card(g, 16, 14, 406, 529, 23);
             Mark(g, 48, 49, 22, 1);
             Label(g, "Settings", 70, 48, 20, Ink, true, 250);
             Button(g, "close", "", 362, 33, 34, 31, false, false, "close");
@@ -56,21 +56,26 @@ namespace SmartClipboard.UI
                 Box(g, 351, y - 10, 42, 22, 11, Mix(Quiet, Orange, t), Hot == key ? Clay : (Color?)null);
                 Dot(g, 362 + 20 * t, y + 1, 7.6f, Mix(Ink, Deep, t));
             }
-            Label(g, "Screen text language", 43, 214, 13.3f, Ink, false, 187);
-            Button(g, "language", Preferences.Languages[Draft.Language], 244, 197, 150, 34, false, true);
-            Stroke(g, 43, 250, 394, 250, Quiet);
-            Label(g, "Shortcuts", 43, 273, 14.5f, Ink, true, 125);
-            Label(g, "Click a key to change it", 300, 273, 11.8f, Dim);
+            Label(g, Draft.Plain ? "Plain text first. Paste screenshots into folders." :
+                "Windows controls paste. The queue still works.", 43, 192, 12, Dim, false, 356);
+            Label(g, "Screen text language", 43, 238, 13.3f, Ink, false, 187);
+            Button(g, "language", Preferences.Languages[Draft.Language], 244, 221, 150, 34, false, true);
+            Stroke(g, 43, 274, 394, 274, Quiet);
+            Label(g, "Shortcuts", 43, 297, 14.5f, Ink, true, 125);
+            Label(g, "Click a key to change it", 300, 297, 11.8f, Dim);
             for (int i = 0; i < 4; i++)
             {
-                int y = 309 + i * 39;
+                int y = 333 + i * 39;
                 Label(g, Shortcuts[i], 43, y, 13.2f, Ink, false, 183);
-                Button(g, "key" + i, Draft.Key(Preferences.Choices[i]), 244, y - 16, 150, 32);
+                if (i == 3 && !Draft.Plain)
+                    Label(g, "Windows default", 319, y, 12, Dim, true);
+                else
+                    Button(g, "key" + i, Draft.Key(Preferences.Choices[i]), 244, y - 16, 150, 32);
             }
             if (Error != null)
-                Label(g, Error, 43, 455, 11.8f, Clay, true, 354);
-            Button(g, "reset", "Reset defaults", 43, 468, 139, 35);
-            Button(g, "save", "Save settings", 245, 468, 149, 35, true);
+                Label(g, Error, 43, 479, 11.8f, Clay, true, 354);
+            Button(g, "reset", "Reset defaults", 43, 492, 139, 35);
+            Button(g, "save", "Save settings", 245, 492, 149, 35, true);
         }
     }
     internal sealed class TrayRenderer : ToolStripProfessionalRenderer

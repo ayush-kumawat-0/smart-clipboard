@@ -41,6 +41,16 @@ namespace SmartClipboard.Core
                 Math.Max(work.Top, Math.Min(y, work.Bottom - size.Height)), size.Width, size.Height);
         }
 
+        internal static bool StartedDrag(Point start, Point now, Size tolerance) =>
+            Math.Abs(now.X - start.X) * 2 >= tolerance.Width ||
+            Math.Abs(now.Y - start.Y) * 2 >= tolerance.Height;
+
+        // Use screen coordinates so the original grab point stays under the pointer.
+        // Screens on the left of the primary display have negative coordinates.
+        internal static Point MoveWindow(Rectangle work, Point cursor, Point offset, Size size) =>
+            new Point(Math.Max(work.Left, Math.Min(cursor.X - offset.X, work.Right - size.Width)),
+                Math.Max(work.Top, Math.Min(cursor.Y - offset.Y, work.Bottom - size.Height)));
+
         internal static float Fit(float scale, Rectangle work, int w, int h)
             => Math.Min(scale, Math.Min((float)work.Width / w, (float)work.Height / h));
     }

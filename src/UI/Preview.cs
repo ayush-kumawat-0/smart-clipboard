@@ -163,12 +163,14 @@ namespace SmartClipboard.UI
             {
                 if (Original)
                     return "Original wording. Formatting is hidden in this preview.";
+                if (Action == Tool.English && Result != Source.Text)
+                    return "Suggested correction. Click Original to compare.";
                 if (Result != Source.Text || (Source.Rich && Action == Tool.Plain))
                     return TextTools.Hints[(int)Action];
                 switch (Action)
                 {
                     case Tool.English:
-                        return "No obvious errors found in this text.";
+                        return "No local rule matched. Check the wording manually.";
                     case Tool.Rewrite:
                         return "No matching tone changes. Try a different sentence.";
                     case Tool.Plain:

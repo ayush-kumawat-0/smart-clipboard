@@ -1,4 +1,4 @@
-Smart Clipboard 1.0.0
+Smart Clipboard 1.0.1
 Linux + Mono, graphical test session, local Tesseract 5
 
 PASS  plain text preserves every character
@@ -80,6 +80,50 @@ PASS  name accepts spaces and backspace handles a surrogate pair
 PASS  wheel keyboard opening and dismissal
 PASS  pill pause and timeout
 PASS  motion endpoints
+PASS  English / why it is not working
+PASS  English / why my clipbaord is not workign
+PASS  English / why is it not working
+PASS  English / i am not understand this
+PASS  English / he dont likes apples
+PASS  English / she go to school everyday
+PASS  English / he play cricket everyday
+PASS  English / she have went home
+PASS  English / i has a apple
+PASS  English / i am go to office yesterday
+PASS  English / he did not went to school
+PASS  English / did you received my email
+PASS  English / does she works here
+PASS  English / there is manny issue with teh app
+PASS  English / Manny is my friend
+PASS  English / my clipboard not working
+PASS  English / i am having issue
+PASS  English / the features is not working
+PASS  English / they was unable to login
+PASS  English / she study english
+PASS  English / he goes to school. she play cricket
+PASS  English / i have two file names
+PASS  English / i know why it is important
+PASS  English / she can go to school
+PASS  English / the grammer is wrong
+PASS  English / git commit -m "teh"
+PASS  English / my server is at 10.0.0.2
+PASS  English rules without a dictionary
+PASS  English fallback when provider throws
+PASS  English preserves long uninterrupted identifiers
+PASS  Commit records the stamp after delayed format synthesis
+PASS  Commit never adopts an external copy after close
+PASS  Newer revision between owner and stamp checks cancels
+PASS  New copy while opening is preserved and lock released
+PASS  Partial write releases lock without reporting busy
+PASS  Release failure invalidates the stamp
+PASS  Temporary contention retries before committing exactly once
+PASS  Permanent contention is bounded and leaves queue in place
+PASS  Changed focus or clipboard cancels during retry
+PASS  A non-lock error is never retried
+PASS  Windows mode does not intercept either paste chord
+PASS  An uncommitted scan cannot change the live queue
+PASS  Drag stays on a monitor left of the main display
+PASS  Pointer jitter is a click, intentional movement a drag
 PASS  English corrections and polite question
 PASS  Professional rewrite
 PASS  Casual alternative
@@ -139,6 +183,12 @@ PASS  Spacing preview, copy and bounds at 200%
 PASS  English preview, copy and bounds at 200%
 PASS  Rewrite preview, copy and bounds at 200%
 PASS  reduced motion at first frame
+PASS  Draggable regions leave the wheel and buttons alone
+PASS  Animation settles to opaque and stops scheduling idle frames
+PASS  Windows mode in settings leaves the queue shortcut available
+PASS  Queue panel permits hotkey except in confirmation
+PASS  Neutral warm backgrounds and readable text
+PASS  Moving a passive status pauses timeout
 PASS  Hover lights most of the whole wedge
 PASS  More button targets explain four actions
 PASS  Style switch updates prepared result
@@ -154,4 +204,4 @@ PASS  Real Hindi model opens and recognises digits
 PASS  Blank dark crop
 PASS  Blank OCR scan does not invent text
 SKIP  Windows native listener and layered surfaces
-PASS 152   FAIL 0
+PASS 202   FAIL 0

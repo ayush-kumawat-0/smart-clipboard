@@ -64,7 +64,30 @@ namespace SmartClipboard.Core
             Add("definitely", "definately definetly");
             Add("necessary", "neccessary necesary neccesary");
             Add("information", "infromation informtion");
-            Add("grammar", "grammer grammmar");
+            Add("grammar", "grammer grammmar gramar");
+            Add("many", "mnay mannyy");
+            Add("issues", "isues issus issuses isssues");
+            Add("clipboard", "clipbaord clipboad clipbord clipoard");
+            Add("multiple", "mulitple mutliple multipal");
+            Add("text", "txet tetx");
+            Add("copying", "copingg copyig copyingg");
+            Add("animations", "animatons aniamtions");
+            Add("animation", "aniamtion animaton animtaion");
+            Add("something", "somthing somehting somehing somethign");
+            Add("features", "feautres featuers featurs");
+            Add("interrupts", "intreputs interupts intripts");
+            Add("between", "betwen betweeen");
+            Add("default", "defualt defalt");
+            Add("correct", "corect corrrect");
+            Add("cannot", "cannnot");
+            Add("button", "buton bottonn");
+            Add("excellent", "excelent excellant");
+            Add("believe", "beleive");
+            Add("successful", "succesful successfull sucessful");
+            Add("successfully", "succesfully successfuly sucessfully");
+            Add("environment", "enviroment envirnoment");
+            Add("actually", "actualy acutally");
+            Add("already", "allready alreay");
             Add("spelling", "speling spellling");
             Add("mistakes", "mistkaes misstakes");
             Add("error", "eror errror");
@@ -142,10 +165,10 @@ namespace SmartClipboard.Core
         private static string Lead(string from, string to) => from.Length > 0 && char.IsUpper(from[0]) && to.Length > 0 ?
             char.ToUpperInvariant(to[0]) + to.Substring(1) : to;
         private static readonly Regex Shield = new Regex(
-            @"\x60[^\x60\r\n]*\x60|(?:https?://|www\.)[^\s<>]+|[\w.+-]+@[\w.-]+\.\w+|(?:[A-Z]:\\|/|\.\.?/)\S+|\b[\w-]+(?:[._/][\w-]+)+\b|--?[\w-]+|\b\w*\d\w*\b",
+            @"\x60[^\x60\r\n]*\x60|(?:https?://|www\.)[^\s<>]+|(?<![\w.+-])[\w.+-]+@[\w.-]+\.\w+|(?:[A-Z]:\\|/|\.\.?/)\S+|\b[\w-]+(?:[._/][\w-]+)+\b|(?<!\w)--?[\w-]+|\b\w*\d\w*\b",
             Flags, Timeout);
-        private static readonly Regex CodeLine = new Regex(@"^\s*(?:[$#>]|(?:sudo|git|cd|python3?|docker|kubectl|npm|aws|systemctl|def|import|export|function|const|var)\s+)|[{}]|=>|&&|::|==|</?\w+>|[a-z_]\w*\(.*\)\s*;?\s*$", Flags, Timeout);
-        private static readonly Regex Ask = new Regex(@"^(?:(?:hi|hey|hello)[, ]+)?(?:(?:can|could|will|would|do|did|have|are|may|should|shall|must)\s+(?:you|we|i|they|he|she|it)\b|(?:what|why|how|where|when|who)\s+(?:is|are|do|did|does|would|can|will|has|have|should|was|were)\b|(?:is|was|does|has)\s+(?:it|he|she|this|that|there|the)\b)", Flags, Timeout);
+        private static readonly Regex CodeLine = new Regex(@"^\s*(?:[$#>]|(?:sudo|git|cd|python3?|docker|kubectl|npm|aws|systemctl|def|import|export|function|const|var)\s+)|[{}]|=>|&&|::|==|</?\w+>|\b[a-z_]\w*\(.*\)\s*;?\s*$", Flags, Timeout);
+        private static readonly Regex Ask = new Regex(@"^(?:(?:hi|hey|hello)[, ]+)?(?:(?:can|could|will|would|do|did|have|are|may|should|shall|must)\s+(?:you|we|i|they|he|she|it)\b|(?:what|why|how|where|when|who)\s+(?:is|am|are|do|did|does|would|can|will|has|have|should|was|were|doesn't|don't|isn't|aren't)\b|(?:is|was|does|has)\s+(?:it|he|she|this|that|there|the)\b)", Flags, Timeout);
 
         private static string Process(string text, Func<string, string> edit)
         {
@@ -185,6 +208,7 @@ namespace SmartClipboard.Core
         }
         private static readonly Edit[] Grammar ={
             new(@"\bu\b","you"),new(@"\bur\b(?= \w)","your"),new(@"\bi\b","I"),
+            new(@"\bmanny (?=issue|problem|feature|thing|file|time|mistake|error|message|word|case|way|change|option|day|server|command|button)","many "),
             new(@" +"," "),new(@"\b(the|a|an|to|and|is|are|it|of|my|your|I|please|for|in) +\1\b","$1"),
             new(@"\b(he|she|it|this|that|everyone|someone|nobody) (are|am)\b","$1 is"),
             new(@"\b(we|you|they|these|those|people) (is|am)\b","$1 are"),
@@ -192,16 +216,59 @@ namespace SmartClipboard.Core
             new(@"(?<!do )(?<!does )(?<!did )(?<!can )(?<!will )(?<!would )(?<!should )\b(he|she|it|this|that|everyone|someone) have\b","$1 has"),
             new(@"\b(we|you|they|people) was\b","$1 were"),
             new(@"\b(he|she|it|this|that) don['’]t\b","$1 doesn't"),new(@"\b(I|we|you|they) doesn['’]t\b","$1 don't"),
-            new(@"^(he|she|it) (go|do)\b","$1 $2es"),new(@"^(he|she|it) (need|want|like|work|look|know|seem|start|show|think|make|come|help|take|say|use|feel|give|run)\b","$1 $2s"),
-            new(@"\b(did|didn't|doesn't|don't|can|cannot|will|would|should|must) (work|get|like|want|need|make|come|take|say|know|run)s\b","$1 $2"),
+            new(@"^(he|she|it|this|that|everyone|someone) do not\b","$1 does not"),
+            new(@"\b(I|we|you|they) does not\b","$1 do not"),
+            new(@"\b(the|my|your|our|this) (app|file|server|button|project|shortcut|clipboard|feature|command|service) (?:don't|do not)\b","$1 $2 doesn't"),
+            new(@"\b(the|my|your|our|these|those) (files|servers|buttons|commands|features|shortcuts|apps|issues|problems) (?:is|am)\b","$1 $2 are"),
+            new(@"\b(many|several|multiple|these|those|two|three|few) (issue|file|feature|time|mistake|thing|error|server|command|project|problem|option|day|message|application|version|image|change|button|line|word|example|question|reason)\b(?! (?:type|name|path|code|log|format|number|report|message|size|extension|system|limit|manager|request)s?\b)","$1 $2s"),
+            new(@"\bthere is (many|several|multiple|too many|a few|two|three)\b","there are $1"),
+            new(@"\bthere are (a|an|one) (problem|issue|error|mistake|file|server|question|reason)\b","there is $1 $2"),
+            new(@"^(why|how|where|when) (he|she|it|this|that|they|you|we|I) (is|are|am|was|were)\b","$1 $3 $2"),
+            new(@"^why ((?:my|your|the|this) (?:app|file|code|button|project|shortcut|clipboard|feature|command|server|service)) (is|was)\b","why $2 $1"),
+            new(@"^why ((?:my|your|the|these) (?:apps|files|features|shortcuts|commands|servers|services)) (are|were)\b","why $2 $1"),
+            new(@"^(why|how|when|where) (he|she|it) (?:don't|doesn't)\b","$1 doesn't $2"),
+            new(@"^(why|how|when|where) (you|they|we|I) don't\b","$1 don't $2"),
+            new(@"\b(he|she|it) is agree\b","$1 agrees"),
+            new(@"\b(we|you|they) are agree\b","$1 agree"),
+            new(@"\bI am not (understand|know|want|need|think|agree|remember)\b","I do not $1"),
+            new(@"\b(he|she|it) is not (understand|know|want|need|think|agree|remember)\b","$1 does not $2"),
+            new(@"\b(we|they|you) are not (understand|know|want|need|think|agree|remember)\b","$1 do not $2"),
+            new(@"^(I|he|she|we|they|you) (?:(?:am|is|are) )?go(?:es)? to (?=[\w ]{1,55} yesterday\b)","$1 went to "),
+            new(@"\b(I am|he is|she is|we are|they are|you are) go to\b","$1 going to"),
+            new(@"(?:^|(?<=[.!?] ))(he|she|it) (play|need|want|like|work|look|know|seem|start|show|think|make|come|help|take|say|use|feel|give|run|eat|drink|read|write|live|speak|love|send|open|check|support|fail|stop|appear|require|keep|call|understand|prefer|mean)\b","$1 $2s"),
+            new(@"(?:^|(?<=[.!?] ))(he|she|it) (go|do|watch|fix|teach)\b","$1 $2es"),
+            new(@"(?:^|(?<=[.!?] ))(he|she|it) (stud|tr|cop|carr)y\b","$1 $2ies"),
+            new(@"\b(I|we|you|they) (go|do|watch|fix|teach)es\b","$1 $2"),
+            new(@"\b(I|we|you|they) (play|need|want|like|work|look|know|eat|live|read|speak|love|think|use|make)s\b","$1 $2"),
+            new(@"\b(does|did|do|doesn't|didn't|don't|can|could|will|would|should|must) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})(go|do|watch|fix|teach)es\b","$1 $2$3"),
+            new(@"\b(does|did|do|doesn't|didn't|don't|can|could|will|would|should|must) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})(like|want|need|play|work|look|know|come|use|eat|live|read|support|make|give|help|love|run|think|show|send|understand|have)s\b","$1 $2$3"),
+            new(@"\b(does|did|doesn't|didn't|can|will|should) ((?:(?:he|she|it|you|we|they|I|not) ){0,2})has\b","$1 $2have"),
+            new(@"\b(did|didn't|doesn't|don't|can|cannot|will|would|should|must) (get|take|say)s\b","$1 $2"),
+            new(@"\b(did|didn't) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})went\b","$1 $2go"),
+            new(@"\b(did|didn't) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})knew\b","$1 $2know"),
+            new(@"\b(did|didn't) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})sent\b","$1 $2send"),
+            new(@"\b(did|didn't) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})(work|call|finish|install|complete|start|allow|ask|check|play|open|want|need|help|look|fix)ed\b","$1 $2$3"),
+            new(@"\b(did|didn't) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})(receive|like|use|arrive|change)d\b","$1 $2$3"),
+            new(@"\b(have|has|had) took\b","$1 taken"),
+            new(@"\b(have|has|had) ate\b","$1 eaten"),
+            new(@"\b(have|has|had) came\b","$1 come"),
+            new(@"\b(have|has|had) gave\b","$1 given"),
+            new(@"\b(have|has|had) spoke\b","$1 spoken"),
+            new(@"\b(have|has|had) forgot\b","$1 forgotten"),
+            new(@"\b(to|can|cannot|can't|could|please|should|will) login\b","$1 log in"),
+            new(@"\bto log in into\b","to log into"),
+            new(@"\b(will|should|could|would|must|to) able to\b","$1 be able to"),
+            new(@"\b(school|office|work|gym|home|college|class|cricket|football|here|there|it|this) everyday(?=[,.?!]|$)","$1 every day"),
+            new(@"\b(go|going|goes|went) to (office|gym|market)\b(?= (?:today|yesterday|tomorrow|now|every|on|by|for)\b|[,.?!]|$)","$1 to the $2"),
             new(@"\b(did|didn't|doesn't|can|will) (went|goes)\b","$1 go"),
-            new(@"\b(did|didn't|doesn't|can|will) sent\b","$1 send"),new(@"\b(did|didn't) received\b","$1 receive"),
-            new(@"\b(did|didn't) (work|call|finish|install|complete|start|allow)ed\b","$1 $2"),
+            new(@"\b(doesn't|can|will) sent\b","$1 send"),
             new(@"\b(did|didn't) got\b","$1 get"),new(@"\b(did|didn't) had\b","$1 have"),
             new(@"\b(did|didn't) came\b","$1 come"),new(@"\b(did|didn't) saw\b","$1 see"),
             new(@"\b(have|has|had) went\b","$1 gone"),new(@"\b(have|has|had) send\b","$1 sent"),
             new(@"\b(have|has|had) wrote\b","$1 written"),new(@"\b(have|has|had) did\b","$1 done"),
             new(@"\b(have|has|had) saw\b","$1 seen"),new(@"\bI am agree\b","I agree"),
+            new(@"^I (?:am )?having (problem|question|meeting|issue|error)\b","I am having a $1"),
+            new(@"^(the|this|my|your) (file|app|server|service|button|command|clipboard|feature|shortcut) not working\b","$1 $2 is not working"),
             new(@"\b(should|could|would) of (been|done|seen|had|sent|gone)\b","$1 have $2"),
             new(@"\ba (?=(?!uni(?:t|v|que|on)|use|user|useful|one\b|once\b|euro)[aeiou][a-z]+\b|hour\b|honest\b)","an "),
             new(@"\ban (?=(?!hour\b|honest\b|honour\b|honor\b)[b-df-hj-np-tv-z][a-z]+\b|user\b|unit\b|university\b)","a "),
@@ -209,9 +276,9 @@ namespace SmartClipboard.Core
             new(@"\b(let me know|tell me) weather\b","$1 whether"),new(@"\b(discuss(?:ed|ing)?) about\b","$1"),
             new(@"\b(return|reply) back\b","$1"),
             new(@"\blooking forward to (hear|meet|see|work|talk)\b","looking forward to $1ing"),
-            new(@"\b(he|she|it) not (working|coming|going|able|sure|available|ready)\b","$1 is not $2"),
-            new(@"\bI not (working|coming|going|able|sure|available|ready)\b","I am not $1"),
-            new(@"\b(you|they|we) not (working|coming|going|able|sure|available|ready)\b","$1 are not $2"),
+            new(@"(?<!is )(?<!was )(?<!isn't )\b(he|she|it) not (working|coming|going|able|sure|available|ready)\b","$1 is not $2"),
+            new(@"(?<!am )(?<!was )\bI not (working|coming|going|able|sure|available|ready)\b","I am not $1"),
+            new(@"(?<!are )(?<!were )\b(you|they|we) not (working|coming|going|able|sure|available|ready)\b","$1 are not $2"),
             new(@"^(hi|hey|hello) (?=(?:can|could|will|would|please|I|we|you|how|the|do)\b)","$1, "),
             new(@" +([,.?!])","$1"),new(@"([,;!?])(?=[A-Za-z])","$1 ")
         };
@@ -281,7 +348,10 @@ namespace SmartClipboard.Core
                 foreach (var edit in Grammar)
                     s = edit.Apply(s);
                 if (spell != null)
-                    s = spell(s);
+                {
+                    try { s = spell(s) ?? s; }
+                    catch (Exception) { /* Local edits remain usable without Windows spelling. */ }
+                }
                 return Finish(s);
             });
         }

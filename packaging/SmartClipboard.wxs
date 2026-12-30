@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="72B3A33C-4206-4B74-987F-2B782B29E399" UpgradeCode="D4490383-775B-400F-95D2-8BE85BFFAEBA" Name="Smart Clipboard" Manufacturer="Ayush Kumawat" Language="1033" Version="1.0.0">
+  <Product Id="CF8BB486-5154-4631-980E-E62A3602F971" UpgradeCode="D4490383-775B-400F-95D2-8BE85BFFAEBA" Name="Smart Clipboard" Manufacturer="Ayush Kumawat" Language="1033" Version="1.0.1">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Description="Smart Clipboard for Windows x64"/>
     <Media Id="1" Cabinet="SmartClipboard.cab" EmbedCab="yes"/>
     <MajorUpgrade DowngradeErrorMessage="A newer version of Smart Clipboard is installed."/>

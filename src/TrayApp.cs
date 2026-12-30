@@ -22,13 +22,14 @@ namespace SmartClipboard
         private readonly Icon icon;
         private readonly Stream iconStream;
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
-        private readonly Timer settle = new Timer { Interval = 15 }, expiry = new Timer { Interval = 30000 }, dispatch = new Timer { Interval = 16 }, restore = new Timer { Interval = 680 }, rebind = new Timer { Interval = 110 };
+        private readonly Timer settle = new Timer { Interval = 15 }, expiry = new Timer { Interval = 30000 }, dispatch = new Timer { Interval = 16 }, restore = new Timer { Interval = 680 }, rebind = new Timer { Interval = 65 };
         private FloatingLayer popup;
         private Clip current, backup;
         private uint version, restoreAt;
         private int retries, restoreAttempts;
         private bool closed, shelfUnavailable, bindWarning, shortcutWarning, capturing, savingImage, savingGroups, checkingSelection;
-        private PasteTarget copiedFrom, lastTarget;
+        private PasteTarget copiedFrom, lastTarget, historyTarget;
+        private bool writing, dispatching;
         private Job job;
         private sealed class Job
         {
@@ -103,13 +104,26 @@ namespace SmartClipboard
             menu.BackColor = Art.Paper;
             menu.ForeColor = Art.Ink;
             var login = new ToolStripMenuItem("Start at sign-in");
-            var state = new ToolStripMenuItem("Smart Clipboard  ·  1.0") { Enabled = false };
+            var state = new ToolStripMenuItem("Smart Clipboard  ·  1.0.1") { Enabled = false };
             menu.Items.Add(state);
             var history = menu.Items.Add("Clipboard history", null, (s, e) => History(0, lastTarget));
             menu.Items.Add("Paste queue", null, (s, e) => History(1, lastTarget));
             menu.Items.Add("Text tools", null, (s, e) => OpenCurrent());
             var screen = menu.Items.Add("Copy screen text", null, (s, e) => CopyScreen());
+            var review = menu.Items.Add("Review last scan", null, (s, e) => ReviewScan());
             menu.Items.Add(new ToolStripSeparator());
+            var windows = new ToolStripMenuItem("Use Windows paste");
+            windows.Click += (s, e) =>
+            {
+                options.Plain = !options.Plain;
+                if (!options.Plain && backup != null)
+                    Restore();
+                BindPaste();
+                string message = options.Plain ? "Smart paste on   ·   Plain text first" : "Windows handles Ctrl + V";
+                Notify(bindWarning ? "Check paste shortcuts in Settings." :
+                    options.Store() ? message : "Mode changed until you quit.");
+            };
+            menu.Items.Add(windows);
             menu.Items.Add("Settings", null, (s, e) => Settings());
             menu.Items.Add(login);
             menu.Items.Add(new ToolStripSeparator());
@@ -125,9 +139,13 @@ namespace SmartClipboard
                 Clear();
                 history.Text = "Clipboard history       " + options.Key(HotAction.History);
                 screen.Text = "Copy screen text       " + options.Key(HotAction.Screen);
+                Expire();
+                review.Enabled = scan != null && !readingScreen && !writing;
+                windows.Checked = !options.Plain;
+                windows.Enabled = !writing && job == null && !dispatching;
                 login.Enabled = StartAtLogin.TryRead(out bool enabled);
                 login.Checked = enabled;
-                state.Text = bindWarning || shortcutWarning ? "Shortcut in use by another app" : shelfUnavailable ? "Saved groups unavailable" : "Smart Clipboard  ·  1.0";
+                state.Text = bindWarning || shortcutWarning ? "Shortcut in use by another app" : shelfUnavailable ? "Saved groups unavailable" : "Smart Clipboard  ·  1.0.1";
             };
             login.Click += (s, e) =>
             {
@@ -140,6 +158,8 @@ namespace SmartClipboard
 
         private void UpdateTip()
         {
+            if (scan != null && !board.Recent.Contains(scan))
+            { scan = null; lastScan = null; }
             var tip = "Smart Clipboard   ·   " + board.Recent.Count + " recent   ·   " + (board.Line.Count - board.Position) + " queued";
             if (tray.Text != tip)
                 tray.Text = tip;
@@ -171,7 +191,15 @@ namespace SmartClipboard
         {
             if (closed)
                 return;
+            // A new clipboard owner may have copied a file or a protected field.
+            // Release the previous copy's paste shortcuts while we find out.
+            if (!clipboard.OwnsContent && clipboard.Version != version)
+            {
+                clipboard.Bind(HotAction.Plain, false);
+                clipboard.Bind(HotAction.Original, false);
+            }
             retries = 0;
+            settle.Interval = 15;
             if (!settle.Enabled)
                 settle.Start();
         }
@@ -184,7 +212,14 @@ namespace SmartClipboard
             if (!revisions.IsNew(seq))
                 return;
             if (clipboard.OwnsContent)
-            { revisions.Handled(seq); version = seq; return; }
+            {
+                // A synthesized format may advance the sequence for our own data.
+                if (backup != null && restoreAt == version)
+                    restoreAt = seq;
+                revisions.Handled(seq);
+                version = seq;
+                return;
+            }
             restore.Stop();
             backup = null;
             // Delayed clipboard providers may take a while to render large images.
@@ -202,8 +237,13 @@ namespace SmartClipboard
                 return;
             if (clipboard.Version != actual || !revisions.IsNew(actual))
             { Notice(); return; }
-            if ((status == ClipStatus.Busy || status == ClipStatus.Changed) && ++retries < 7)
-            { settle.Start(); return; }
+            if ((status == ClipStatus.Busy || status == ClipStatus.Changed) && ++retries < 10)
+            {
+                settle.Interval = Math.Min(125, 12 * retries);
+                settle.Start();
+                return;
+            }
+            settle.Interval = 15;
             version = actual;
             revisions.Handled(actual);
             current = status == ClipStatus.Ready ? clip : null;
@@ -224,20 +264,25 @@ namespace SmartClipboard
         }
         private void BindPaste()
         {
-            if (rebind.Enabled || closed)
+            if (closed)
                 return;
-            bool rich = current != null && current.Rich;
-            bool standard = clipboard.Bind(HotAction.Plain, (options.Plain && rich) || current?.Kind == Kind.Image);
-            bool original = clipboard.Bind(HotAction.Original, rich);
+            bool smart = options.Plain && !modal && clipboard.Version == version;
+            bool standard = clipboard.Bind(HotAction.Plain, !rebind.Enabled && PastePlan.Intercept(HotAction.Plain, smart, current));
+            bool original = clipboard.Bind(HotAction.Original, PastePlan.Intercept(HotAction.Original, smart, current));
             if ((!standard || !original) && !bindWarning)
                 Notify("Paste shortcut in use. Check tray.", 3500);
             bindWarning = !standard || !original;
         }
-        private void OpenCurrent()
+        private async void OpenCurrent()
         {
             if (current != null && current.IsText && version == clipboard.Version)
             { Wheel(current, version, copiedFrom, Cursor.Position); return; }
-            ClipStatus status = clipboard.Read(clipboard.Version, out Clip item, out uint id);
+            uint expected = clipboard.Version, id = expected;
+            Clip item = null;
+            var status = await PastePlan.Retry(() => clipboard.Read(expected, out item, out id),
+                () => !closed && popup == null && clipboard.Version == expected);
+            if (closed || popup != null)
+                return;
             if (status == ClipStatus.Ready && item.IsText)
                 Wheel(item, id, copiedFrom, Cursor.Position);
             else
@@ -250,6 +295,7 @@ namespace SmartClipboard
             Expire();
             if (popup?.Page is HistoryScene)
             { Clear(); return; }
+            historyTarget = target;
             var panel = new HistoryScene(board, tab);
             panel.WriteGroups = Save;
             panel.NextKey = options.Key(HotAction.Next);
@@ -271,23 +317,46 @@ namespace SmartClipboard
             });
         }
 
-        private void Copy(Clip item, uint expected)
+        private async void Copy(Clip item, uint expected)
         {
             Clear();
-            var status = Write(item, expected, true);
+            var status = await TryWrite(item, expected, true, () => popup == null);
+            if (closed || popup != null)
+                return;
             if (status == ClipStatus.Ready)
             { copiedFrom = null; Notify("Copied", 1250); }
             else
                 Notify(ClipboardRules.Explain(status));
+        }
+        private async Task<ClipStatus> TryWrite(Clip item, uint expected, bool rich, Func<bool> allowed)
+        {
+            if (writing || closed)
+                return ClipStatus.Changed;
+            writing = true;
+            try
+            {
+                return await PastePlan.Retry(() => Write(item, expected, rich),
+                    () => !closed && expected == clipboard.Version && allowed());
+            }
+            finally { writing = false; }
         }
         private ClipStatus Write(Clip item, uint expected, bool rich)
         {
             var result = clipboard.Write(expected, item, rich, out uint seq);
             if (result == ClipStatus.Ready)
             {
+                restore.Stop();
+                backup = null;
                 current = item;
                 version = seq;
                 revisions.Handled(seq);
+                BindPaste();
+            }
+            else if (result == ClipStatus.Failed)
+            {
+                // A partial SetClipboardData failure invalidates the cached formats.
+                current = backup = null;
+                restore.Stop();
                 BindPaste();
             }
             return result;
@@ -295,27 +364,36 @@ namespace SmartClipboard
         private void Restore()
         {
             restore.Stop();
+            if (!closed && (job != null || writing || dispatching))
+            { restore.Start(); return; }
             var item = backup;
             if (item != null && PastePlan.RestoreAllowed(restoreAt, clipboard.Version, clipboard.OwnsContent))
             {
                 var status = Write(item, restoreAt, true);
                 if (status == ClipStatus.Busy && !closed && ++restoreAttempts < 4)
                 { restore.Start(); return; }
+                if (status != ClipStatus.Ready && version == clipboard.Version && clipboard.OwnsContent)
+                {
+                    current = new Clip(item.Text);
+                    BindPaste();
+                }
             }
             backup = null;
         }
         private async void Command(HotAction key)
         {
-            if (closed || modal)
+            if (closed || modal || writing || dispatching || job != null)
                 return;
             if (key == HotAction.Screen)
             { CopyScreen(); return; }
+            if (key == HotAction.Next && popup?.Page is HistoryScene panel && panel.CanPasteNext)
+            { PasteNext(historyTarget, true); return; }
             var target = new PasteTarget();
             uint requested = clipboard.Version;
             if (requested != version)
             {
                 Capture();
-                for (int n = 0; n < 25 && !closed && version != requested && clipboard.Version == requested; n++)
+                for (int n = 0; n < 55 && !closed && version != requested && clipboard.Version == requested; n++)
                     await Task.Delay(15);
                 if (closed || modal || !target.Current)
                     return;
@@ -343,16 +421,19 @@ namespace SmartClipboard
         }
         private void OfferCopy(Job request)
         {
-            if (request.Expected != clipboard.Version || closed)
+            if (closed)
                 return;
-            if (request.Selection == null)
+            if (request.Expected != clipboard.Version)
+            { Notify("New copy detected. Paste cancelled."); return; }
+            if (request.Current)
             { Notify("Focus the destination and try again."); return; }
-            Show(new CopyPill("Can't replace here   ·   Copy result  ›", 7800, true), Cursor.Position,
-                key => Copy(request.Item, request.Expected));
+            string message = request.Selection == null ? "No editor focused   ·   Copy instead  ›" :
+                "Can't replace here   ·   Copy result  ›";
+            Show(new CopyPill(message, 7800, true), Cursor.Position, key => Copy(request.Item, request.Expected));
         }
         private void Begin(Job request, bool returnFocus)
         {
-            if (job != null || checkingSelection || savingImage)
+            if (job != null || checkingSelection || savingImage || writing || dispatching)
                 return;
             Clear();
             if (returnFocus && (request.Target == null || !request.Target.ReturnFocus()))
@@ -369,6 +450,12 @@ namespace SmartClipboard
                 return;
             dispatch.Stop();
             job = null;
+            dispatching = true;
+            try { await DispatchReady(j); }
+            finally { dispatching = false; }
+        }
+        private async Task DispatchReady(Job j)
+        {
             if (PasteTarget.Waiting)
             { Notify("Release the keys and try again."); return; }
             if (!j.Target.Current)
@@ -421,33 +508,58 @@ namespace SmartClipboard
             }
             if (!j.Target.Current)
             { Notify("Focus changed. Paste cancelled."); return; }
-            if (mode == PasteMode.Plain || mode == PasteMode.Selected || (j.Rich && backup != null))
+            uint expected = j.Expected;
+            // Direct plain-text and image pastes need no clipboard rewrite.
+            bool needsWrite = mode == PasteMode.Plain ? backup == null :
+                mode == PasteMode.Selected ? current != j.Item || j.Item.Rich || expected != version :
+                j.Rich && backup != null;
+            if (needsWrite)
             {
-                restore.Stop();
-                backup = null;
-                var status = Write(j.Item, j.Expected, j.Rich);
+                var status = await TryWrite(j.Item, expected, j.Rich, () =>
+                    j.Target.Current && !PasteTarget.Waiting && (!j.Queue || board.Next == j.Item));
+                if (closed)
+                    return;
                 if (status != ClipStatus.Ready)
-                { Notify(ClipboardRules.Explain(status)); return; }
+                {
+                    if (!j.Target.Current || PasteTarget.Waiting)
+                        Notify("Focus changed. Paste cancelled.");
+                    else if (j.Queue && board.Next != j.Item)
+                        Notify("Queue changed. Try again.");
+                    else
+                        Notify(ClipboardRules.Explain(status));
+                    return;
+                }
+                expected = version;
                 if (mode == PasteMode.Plain)
                 {
-                    // Keep the original rich formats in memory. Restore only our own unchanged write.
                     backup = j.Item;
                     restoreAt = version;
                     restoreAttempts = 0;
-                    restore.Start();
                 }
                 else if (!j.Current && j.Item.Rich)
                 { current = new Clip(j.Item.Text); BindPaste(); }
                 if (!j.Current)
                     copiedFrom = null;
             }
-            if (clipboard.Version != version || !clipboard.Bind(HotAction.Plain, false))
-            { Notify("Clipboard busy. Try again."); return; }
-            // Leave Ctrl+V unregistered while Windows dispatches the single generated paste chord.
+            if (backup != null)
+            { restore.Stop(); restore.Start(); }
+            if (expected != clipboard.Version)
+            { Notify("Copy changed. Paste cancelled."); return; }
+            if (j.Queue && board.Next != j.Item)
+            { Notify("Queue changed. Try again."); return; }
+            if (!clipboard.Bind(HotAction.Plain, false))
+            { Notify("Can't release Ctrl + V. Try Windows paste."); return; }
+            // Do not intercept the one paste we generate. Never retry SendInput.
             rebind.Stop();
             rebind.Start();
+            if (expected != clipboard.Version)
+            { Notify("Copy changed. Paste cancelled."); return; }
             if (!j.Target.SendPaste())
-            { Notify("Paste blocked. Check the destination."); return; }
+            {
+                Notify(j.Queue ? "Paste blocked. Queue position kept." :
+                    "Paste blocked. Try right-click Paste.", 3900);
+                return;
+            }
             Finish(j, j.Selection == null ? null : "Replacement sent");
         }
         private void Finish(Job j, string message)

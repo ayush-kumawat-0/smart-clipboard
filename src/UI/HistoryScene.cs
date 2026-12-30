@@ -23,6 +23,7 @@ namespace SmartClipboard.UI
         internal bool Typing { get; private set; }
         internal bool ListSaved => Tab == 2 && group == null;
         private bool Queue => Tab == 1;
+        internal bool CanPasteNext => Queue && !Typing && !saving && confirm == "";
         private IList<Clip> Contents => group != null ? (IList<Clip>)group.Items : Queue ? Model.Line : Model.Recent;
         private int Count => ListSaved ? Model.Saved.Count : Contents.Count;
         internal Clip RowAt(int i) => Contents[i];
@@ -362,7 +363,7 @@ namespace SmartClipboard.UI
                     RowButton(g, first + row, Top + row * Row, 0);
                 Areas.Clear();
                 Area("close", 387, 31, 31, 31);
-                Box(g, 17, 73, 420, 405, 21, Color.FromArgb(186, 11, 12, 15));
+                Box(g, 17, 73, 420, 405, 21, Color.FromArgb(186, 21, 20, 18));
                 float rise = (1 - Progress(sheetStart, 205)) * 20;
                 var state = g.Save();
                 g.TranslateTransform(0, rise);

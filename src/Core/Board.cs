@@ -92,10 +92,11 @@ namespace SmartClipboard.Core
         internal Clip Next => Position < Line.Count ? Line[Position] : null;
         internal TimeSpan Lifetime = TimeSpan.FromHours(1);
 
-        internal void Record(Clip clip)
+        internal void Record(Clip clip) => Remember(clip, true);
+        internal void Remember(Clip clip, bool queue = false)
         {
             Recent.Insert(0, clip);
-            if (Live)
+            if (Live && queue)
             {
                 if (Next == null)
                     Reset();

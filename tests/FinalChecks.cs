@@ -14,6 +14,7 @@ namespace SmartClipboard.Tests
         private const string Tsv = "5\t1\t1\t1\t1\t1\t10\t10\t40\t18\t95.12\tHost\n5\t1\t1\t1\t1\t2\t140\t10\t40\t18\t68.91\tPort\n5\t1\t1\t1\t2\t1\t10\t38\t20\t18\t96\tdb\n5\t1\t1\t1\t2\t2\t140\t38\t40\t18\t98\t3306\n";
         private static void FinalChecks()
         {
+            UpdateChecks();
             Check("English corrections and polite question", () => Same("Hey, can you send me the updated report by Friday?", Writing.Correct(Sample)));
             Check("Professional rewrite", () => Same("Hello, could you please send me the updated report by Friday?", Writing.Rewrite(Writing.Correct(Sample), false)));
             Check("Casual alternative", () => Same("Hey, can you send me the report?", Writing.Rewrite("Hello, could you please send me the report?", true)));
@@ -42,6 +43,7 @@ namespace SmartClipboard.Tests
         }
         private static void FinalUi(bool ocr)
         {
+            UpdateUiChecks();
             Check("Hover lights most of the whole wedge", () =>
             {
                 for (int i = 0; i < 5; i++)
