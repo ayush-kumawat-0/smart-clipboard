@@ -98,8 +98,30 @@ namespace SmartClipboard
             {
                 if (key == "back")
                 { Wheel(item, id, target, at); return; }
+                if (key == "guide")
+                { Shortcuts(() => More(item, id, target, at)); return; }
                 if (key.StartsWith("action", StringComparison.Ordinal))
                     Review(item, id, target, at, MoreScene.Actions[key[6] - '0'], true);
+            });
+        }
+        private void Shortcuts(Action back = null)
+        {
+            Show(new ShortcutScene(options, back != null), Cursor.Position, key =>
+            {
+                if (key == "back")
+                    back?.Invoke();
+                else if (key == "configure")
+                    Settings();
+                else if (key == "windows")
+                {
+                    Clear();
+                    try
+                    {
+                        using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:clipboard")
+                            { UseShellExecute = true })) { }
+                    }
+                    catch (Exception) { Notify("Open Settings  ›  System  ›  Clipboard", 4800); }
+                }
             });
         }
         internal static string[] Prepare(string text, Tool tool, bool useSpelling = true)
@@ -197,14 +219,30 @@ namespace SmartClipboard
             readingScreen = true;
             Clear();
             FloatingLayer progress = null;
+            AreaPicker picker = null;
+            bool cancelled = false;
+            // Only observe Escape during this one user-requested capture. No
+            // keyboard hooks or permanent Escape registration in other apps.
+            var escape = new System.Windows.Forms.Timer { Interval = 24 };
+            escape.Tick += (s, e) =>
+            {
+                if (closed || cancelled || !PasteTarget.EscapeDown)
+                    return;
+                cancelled = true;
+                escape.Stop();
+                picker?.CancelPick();
+                if (progress != null && progress == popup)
+                    Clear();
+            };
+            escape.Start();
             try
             {
                 await Task.Delay(145);
-                if (closed || (popup != null && !popup.Page.Passive))
+                if (closed || cancelled || (popup != null && !popup.Page.Passive))
                     return;
                 if (popup != null)
                 { Clear(); await Task.Delay(50); }
-                if (closed || popup != null)
+                if (closed || cancelled || popup != null)
                     return;
                 if (backup != null)
                     Restore();
@@ -212,24 +250,24 @@ namespace SmartClipboard
                 int language = options.Language;
                 modal = true;
                 BindPaste();
-                using (var pixels = AreaPicker.Pick(out var bounds))
+                using (var pixels = AreaPicker.Pick(out var bounds, form => picker = form))
                 {
                     modal = false;
                     BindPaste();
-                    if (closed || pixels == null)
+                    if (closed || cancelled || pixels == null)
                         return;
                     // Wait for DWM to remove the picker before querying the original control.
                     await Task.Delay(60);
-                    if (closed || (popup != null && !popup.Page.Passive))
+                    if (closed || cancelled || (popup != null && !popup.Page.Passive))
                         return;
                     var task = ReadArea(pixels, bounds, language);
-                    if (await Task.WhenAny(task, Task.Delay(335)) != task && !closed && clipboard.Version == stamp && popup == null)
+                    if (await Task.WhenAny(task, Task.Delay(335)) != task && !closed && !cancelled && clipboard.Version == stamp && popup == null)
                     {
-                        Notify("Reading screen text…", 30000);
+                        Notify("Reading screen text   ·   Esc to cancel", 30000);
                         progress = popup;
                     }
                     var result = await task;
-                    if (closed || (popup != null && !popup.Page.Passive))
+                    if (closed || cancelled || (popup != null && !popup.Page.Passive))
                         return;
                     if (string.IsNullOrWhiteSpace(result.Text))
                     { Notify("No text detected. Try a closer crop.", 4000); return; }
@@ -237,9 +275,14 @@ namespace SmartClipboard
                     if (text.Length > TextTools.MaxChars)
                     { Notify("Select a smaller area."); return; }
                     var item = new Clip(text);
-                    var status = await TryWrite(item, stamp, true, () => popup == progress || popup == null);
-                    if (closed)
+                    var status = await TryWrite(item, stamp, true,
+                        () => !cancelled && !PasteTarget.EscapeDown && (popup == progress || popup == null));
+                    if (closed || cancelled || (status != ClipStatus.Ready && PasteTarget.EscapeDown))
+                    {
+                        if (progress != null && progress == popup)
+                            Clear();
                         return;
+                    }
                     // Keep a result for review even if a second copy won the race.
                     // Review is tied to the history entry, never to a clipboard number.
                     bool copied = status == ClipStatus.Ready;
@@ -261,11 +304,12 @@ namespace SmartClipboard
                     Show(new CopyPill(message, 9000, true), Cursor.Position, k => ReviewScan());
                 }
             }
+            catch (Exception) when (cancelled) { /* Ignore a cancelled recognition result. */ }
             catch (DllNotFoundException) { Notify("OCR needs Visual C++ x64. See the guide.", 6000); }
             catch (System.IO.FileNotFoundException) { Notify("OCR data missing. Repair the installation.", 5500); }
             catch (System.IO.InvalidDataException) { Notify("Try a smaller screen selection.", 4200); }
             catch (Exception) { Notify("Screen text unavailable. Try a closer crop.", 4200); }
-            finally { modal = false; readingScreen = false; BindPaste(); }
+            finally { escape.Dispose(); modal = false; readingScreen = false; BindPaste(); }
         }
         private async void ReviewScan()
         {

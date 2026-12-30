@@ -15,7 +15,10 @@ namespace SmartClipboard.UI
         private readonly Stopwatch clock = new Stopwatch();
         private LayerBuffer buffer;
         private bool ready, pressing, movable, dragging;
-        private Point origin, grip;
+        private Point origin, grip, resting;
+        private readonly bool panel;
+        private bool entering, reuseOpening;
+        private const int EntranceMs = 182;
         private readonly Action<string> execute;
         private int Now => (int)Math.Min(clock.ElapsedMilliseconds, int.MaxValue);
         internal FloatingLayer(Point point, Scene page, Action<string> execute, bool animate = true)
@@ -33,7 +36,8 @@ namespace SmartClipboard.UI
             if (page is HistoryScene h)
                 h.Invalidate = Redraw;
             page.Reduced = !animate || !PasteTarget.Animations || SystemInformation.HighContrast;
-            frames.Tick += (s, e) => Redraw();
+            panel = !Page.Passive && !(Page is ToolWheel);
+            frames.Tick += (s, e) => Render(true);
         }
         protected override bool ShowWithoutActivation => Page != null && Page.Passive;
         protected override CreateParams CreateParams
@@ -46,18 +50,38 @@ namespace SmartClipboard.UI
             { m.Result = new IntPtr(3); return; }
             base.WndProc(ref m);
         }
-        internal void Redraw()
+        internal void Redraw() => Render(false);
+        private void Render(bool tick)
         {
             if (buffer == null || IsDisposed || Disposing)
                 return;
             int now = Now;
-            buffer.Draw(g => { Art.Prepare(g, scale); Page.Draw(g, now); });
+            // The host can move and fade an unchanged panel from its existing
+            // surface. Repaint immediately on real input or an asynchronous edit.
+            if (tick && reuseOpening)
+                Page.Time = now;
+            else
+            {
+                reuseOpening = false;
+                buffer.Draw(g => { Art.Prepare(g, scale); Page.Draw(g, now, panel); });
+            }
             if (Page.Done)
             { Close(); return; }
             float opacity = Page.Opacity;
             if (Page is CopyPill pill)
                 opacity *= pill.Fade;
-            buffer.Present(Handle, Location, (byte)Math.Round(Math.Min(1, opacity) * 255));
+            Point at = Location;
+            if (entering)
+            {
+                if (!(pressing && movable))
+                {
+                    at = resting;
+                    at.Y += (int)Math.Round(8 * scale * (1 - Art.Ease(now / (float)EntranceMs)));
+                }
+                if (now >= EntranceMs || pressing && movable)
+                    entering = reuseOpening = false;
+            }
+            buffer.Present(Handle, at, (byte)Math.Round(Math.Min(1, opacity) * 255));
             int delay = Page.FrameDelay;
             if (delay == 0)
                 frames.Stop();
@@ -68,8 +92,15 @@ namespace SmartClipboard.UI
         {
             base.OnLoad(e);
             buffer = new LayerBuffer(Size);
+            if (panel && !Page.Reduced)
+            {
+                resting = Location;
+                Page.MotionEnd = EntranceMs;
+                buffer.Draw(g => { Art.Prepare(g, scale); Page.Draw(g, 0, true); });
+                entering = reuseOpening = true;
+            }
             clock.Start();
-            Redraw();
+            Render(true);
         }
         protected override void OnShown(EventArgs e)
         {
@@ -104,14 +135,15 @@ namespace SmartClipboard.UI
                     return;
                 dragging = true;
                 Page.Pressed = "";
-                Cursor = Cursors.SizeAll;
+                Cursor = Cursors.Hand;
                 Location = Geometry.MoveWindow(Screen.FromPoint(point).WorkingArea, point, grip, Size);
                 return;
             }
             string key = At(e);
             Hover(key);
-            Cursor = key != "" ? Cursors.Hand :
-                Page.CanDrag(e.X / scale, e.Y / scale) ? Cursors.SizeAll : Cursors.Default;
+            var pointer = key != "" || Page.CanDrag(e.X / scale, e.Y / scale) ? Cursors.Hand : Cursors.Default;
+            if (Cursor != pointer)
+                Cursor = pointer;
         }
         protected override void OnMouseLeave(EventArgs e)
         {
@@ -162,7 +194,7 @@ namespace SmartClipboard.UI
                 dragging = movable = false;
                 Page.Pressed = "";
                 Page.Hover(key, Now);
-                Cursor = key == "" ? Cursors.SizeAll : Cursors.Hand;
+                Cursor = Cursors.Hand;
                 Redraw();
                 return;
             }

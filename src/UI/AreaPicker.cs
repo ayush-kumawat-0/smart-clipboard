@@ -37,7 +37,7 @@ namespace SmartClipboard.UI
             KeyPreview = true;
             BackColor = Deep;
         }
-        internal static Bitmap Pick(out Rectangle area)
+        internal static Bitmap Pick(out Rectangle area, Action<AreaPicker> active = null)
         {
             area = Rectangle.Empty;
             var point = Cursor.Position;
@@ -50,8 +50,13 @@ namespace SmartClipboard.UI
                     g.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
                 using (var form = new AreaPicker(bounds, snapshot, DisplayInfo.At(point).Scale))
                 {
-                    if (form.ShowDialog() != DialogResult.OK)
-                        return null;
+                    active?.Invoke(form);
+                    try
+                    {
+                        if (form.ShowDialog() != DialogResult.OK)
+                            return null;
+                    }
+                    finally { active?.Invoke(null); }
                     area = form.box;
                     area.Offset(bounds.Location);
                     if ((long)area.Width * area.Height > 12000000)
@@ -115,12 +120,52 @@ namespace SmartClipboard.UI
             box = FromPoints(anchor, e.Location, ClientSize);
             DialogResult = box.Width >= 6 && box.Height >= 6 ? DialogResult.OK : DialogResult.Cancel;
         }
-        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (Visible && DialogResult == DialogResult.None) DialogResult = DialogResult.Cancel; }
-        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Escape) DialogResult = DialogResult.Cancel; else base.OnKeyDown(e); }
+        internal void CancelPick()
+        {
+            dragging = false;
+            Capture = false;
+            box = Rectangle.Empty;
+            DialogResult = DialogResult.Cancel;
+        }
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            Activate();
+            Focus();
+        }
+        protected override void OnDeactivate(EventArgs e)
+        {
+            base.OnDeactivate(e);
+            if (Visible && DialogResult == DialogResult.None)
+                CancelPick();
+        }
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if ((keyData & Keys.KeyCode) != Keys.Escape)
+                return base.ProcessCmdKey(ref msg, keyData);
+            CancelPick();
+            return true;
+        }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape)
+            { e.SuppressKeyPress = true; CancelPick(); }
+            else
+                base.OnKeyDown(e);
+        }
     }
 
     internal sealed class ScreenReview : Form
     {
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if ((keyData & Keys.KeyCode) != Keys.Escape)
+                return base.ProcessCmdKey(ref msg, keyData);
+            moving = false;
+            Capture = false;
+            DialogResult = DialogResult.Cancel;
+            return true;
+        }
         private readonly RichTextBox editor;
         private readonly float scale;
         private readonly int count;
@@ -223,7 +268,7 @@ namespace SmartClipboard.UI
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            Cursor = moving || e.Y < 73 * scale ? Cursors.SizeAll : Cursors.Default;
+            Cursor = moving || e.Y < 73 * scale ? Cursors.Hand : Cursors.Default;
             if (moving && Capture)
             {
                 var point = Cursor.Position;

@@ -31,6 +31,7 @@ namespace SmartClipboard
             }
             Test("64-bit process", () => Environment.Is64BitProcess, "Use 64-bit Windows.");
             Test("English tools", () => Writing.Correct("i didnt recieve teh file") == "I didn't receive the file."
+                && Writing.Correct("this is a the file") == "This is the file."
                 && Writing.Rewrite("Can you send me the file?", false).StartsWith("Could you please", StringComparison.Ordinal), "Check the app version.");
             Test("Queue keeps repeated entries", () =>
             {
@@ -57,7 +58,7 @@ namespace SmartClipboard
             }, "Check the installed version.");
             Test("Wheel and full hover colour", () =>
             {
-                var wheel = new ToolWheel(3);
+                using var wheel = new ToolWheel(3);
                 using (var b = new Bitmap(wheel.Width, wheel.Height))
                 using (var g = Graphics.FromImage(b))
                 {
@@ -112,7 +113,7 @@ namespace SmartClipboard
             string report = Run(true, out bool ok);
             Environment.ExitCode = ok ? 0 : 1;
             MessageBox.Show(report + "\r\n\r\nUse ordinary sample text to check live copying and paste shortcuts.",
-                "Smart Clipboard 1.0.1   ·   " + (ok ? "Setup checks passed" : "Review setup"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                "Smart Clipboard 1.0.2   ·   " + (ok ? "Setup checks passed" : "Review setup"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
     }
 }

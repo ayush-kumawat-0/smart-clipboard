@@ -14,6 +14,25 @@ namespace SmartClipboard.Tests
             {
                 Check("English / " + input, () => Same(output, Writing.Correct(input)));
             }
+            English("this is a the file", "This is the file.");
+            English("this is an the file.", "This is the file.");
+            English("this is the a file", "This is the file.");
+            English("this is a an error", "This is an error.");
+            English("the A team won", "The A team won.");
+            English("my the file is ready", "My file is ready.");
+            English("this is a my document", "This is my document.");
+            English("one of the file is missing", "One of the files is missing.");
+            English("one of my friends is here", "One of my friends is here.");
+            English("this files are ready", "These files are ready.");
+            English("the shortcut are broken", "The shortcut is broken.");
+            English("did you made a mistake", "Did you make a mistake?");
+            English("did she wrote this", "Did she write this?");
+            English("he did not understood me", "He did not understand me.");
+            English("this is a files", "These are files.");
+            English("a URL is missing", "A URL is missing.");
+            English("an SSH connection", "An SSH connection.");
+            English("one workd is missing", "One word is missing.");
+            English("git commit -m \"this is a the file\"", "git commit -m \"this is a the file\"");
             English("why it is not working", "Why is it not working?");
             English("why my clipbaord is not workign", "Why is my clipboard not working?");
             English("why is it not working", "Why is it not working?");
@@ -125,6 +144,57 @@ namespace SmartClipboard.Tests
                 foreach (var reason in new[] { ClipStatus.Failed, ClipStatus.Changed, ClipStatus.Ready, ClipStatus.Skipped })
                     Same(reason, PastePlan.Retry(() => reason, () => true, ms => throw new Exception()).Result);
             });
+            Check("All hotkey choices leave Win+V to Windows and disable key repeat", () =>
+            {
+                var p = new Preferences();
+                Same(0x4002u, p.Modifiers(HotAction.Plain));
+                foreach (var key in Preferences.Choices)
+                {
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        Require((p.Modifiers(key) & 0x4008u) == 0x4000u);
+                        if (key == HotAction.Next)
+                            Same(0x4003u, p.Modifiers(key));
+                        p.Rotate(key);
+                    }
+                }
+            });
+            for (int n = 0; n < 8; ++n)
+            {
+                int mask = n;
+                Check("Held modifier mask " + mask + " and every interrupted paste", () =>
+                {
+                    var keys = PasteKey.Chord((mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0);
+                    for (int sent = 0; sent <= keys.Length; ++sent)
+                    {
+                        int down = mask, pasted = 0;
+                        void Apply(PasteKey k)
+                        {
+                            int bit = k.Code == PasteKey.Ctrl ? 1 : k.Code == PasteKey.LeftAlt ? 2 :
+                                k.Code == PasteKey.RightAlt ? 4 : k.Code == PasteKey.V ? 8 : 0;
+                            Require(bit != 0 && ((down & bit) != 0) == k.Up);
+                            Same((k.Up ? 2u : 0u) | (bit == 4 ? 1u : 0u), k.Flags);
+                            if (bit == 8 && !k.Up)
+                            {
+                                Same(1, down); // Only Ctrl is active at the paste.
+                                ++pasted;
+                            }
+                            down ^= bit;
+                        }
+                        for (int i = 0; i < sent; ++i)
+                            Apply(keys[i]);
+                        foreach (var k in PasteKey.Cleanup(keys, sent))
+                        {
+                            Require(k.Code != PasteKey.V || k.Up);
+                            Apply(k);
+                        }
+                        Same(mask, down);
+                        Require(pasted <= 1);
+                        if (sent == keys.Length)
+                            Same(1, pasted);
+                    }
+                });
+            }
             Check("Windows mode does not intercept either paste chord", () =>
             {
                 var rich = new Clip("sample", html: new byte[] { 1 });
@@ -165,6 +235,71 @@ namespace SmartClipboard.Tests
 
         private static void UpdateUiChecks()
         {
+            Check("Cached wheel clears the old selection across scale changes", () =>
+            {
+                using (var wheel = new ToolWheel(12))
+                {
+                    foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f, 1f })
+                    {
+                        wheel.Hover("tool0", 300);
+                        using (var on = Demo.Paint(wheel, scale, 510))
+                        {
+                            int x = (int)(167 * scale), y = (int)(44 * scale);
+                            Require(on.GetPixel(x, y).R > 200);
+                            wheel.Hover("tool3", 530);
+                            using (var off = Demo.Paint(wheel, scale, 840))
+                                Require(off.GetPixel(x, y).R < 140);
+                        }
+                    }
+                }
+            });
+            Check("Guide opens from More and shows remapped shortcuts at every scale", () =>
+            {
+                var prefs = new Preferences();
+                foreach (var key in Preferences.Choices)
+                    prefs.Rotate(key);
+                var guide = new ShortcutScene(prefs, true);
+                Same("Ctrl + Alt + N", guide.Chords[3]);
+                Same("Ctrl + Alt + J", guide.Chords[4]);
+                Same("Ctrl + Alt + R", guide.Chords[5]);
+                Same("Ctrl + Alt + F", guide.Chords[2]);
+                Require(guide.Tip.Contains("Tap N"));
+                Same("back", guide.Key(System.Windows.Forms.Keys.Back));
+                Same("close", guide.Key(System.Windows.Forms.Keys.Escape));
+                var more = new MoreScene(new Clip("text"));
+                foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+                {
+                    using (var a = Demo.Paint(more, scale, 600))
+                    using (var b = Demo.Paint(guide, scale, 600))
+                    {
+                        Same("guide", more.Hit(210, 355));
+                        Same("windows", guide.Hit(120, 510));
+                        Same("configure", guide.Hit(330, 510));
+                        Require(guide.CanDrag(200, 22));
+                        Require(!guide.CanDrag(413, 45));
+                    }
+                }
+                prefs.Plain = false;
+                var native = new ShortcutScene(prefs, false);
+                Same("Win + V", native.Chords[7]);
+                Same("Ctrl + Shift + V", native.Chords[2]);
+                Same("", native.Key(System.Windows.Forms.Keys.Back));
+                Same("Ctrl + Alt + N", native.Chords[3]);
+            });
+            Check("Progress feedback sleeps while static and respects reduced motion", () =>
+            {
+                var p = new CopyPill(2, 3) { Time = 310 };
+                Require(p.Message.Contains("2 / 3"));
+                Require(!p.Invokable && p.FrameDelay >= 900);
+                p.Time = 1390;
+                Require(p.Fade < 1 && p.FrameDelay == 15);
+                p.Reduced = true;
+                Same(70, p.FrameDelay);
+                Same(1f, p.Fade);
+                p.Time = 1460;
+                Require(p.Done);
+                Require(new CopyPill(3, 3).Message.Contains("Done"));
+            });
             Check("Draggable regions leave the wheel and buttons alone", () =>
             {
                 foreach (var page in new Scene[] { new Preview(new Clip("Hi"), Tool.English),

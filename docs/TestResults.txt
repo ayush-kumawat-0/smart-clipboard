@@ -1,4 +1,4 @@
-Smart Clipboard 1.0.1
+Smart Clipboard 1.0.2
 Linux + Mono, graphical test session, local Tesseract 5
 
 PASS  plain text preserves every character
@@ -80,6 +80,25 @@ PASS  name accepts spaces and backspace handles a surrogate pair
 PASS  wheel keyboard opening and dismissal
 PASS  pill pause and timeout
 PASS  motion endpoints
+PASS  English / this is a the file
+PASS  English / this is an the file.
+PASS  English / this is the a file
+PASS  English / this is a an error
+PASS  English / the A team won
+PASS  English / my the file is ready
+PASS  English / this is a my document
+PASS  English / one of the file is missing
+PASS  English / one of my friends is here
+PASS  English / this files are ready
+PASS  English / the shortcut are broken
+PASS  English / did you made a mistake
+PASS  English / did she wrote this
+PASS  English / he did not understood me
+PASS  English / this is a files
+PASS  English / a URL is missing
+PASS  English / an SSH connection
+PASS  English / one workd is missing
+PASS  English / git commit -m "this is a the file"
 PASS  English / why it is not working
 PASS  English / why my clipbaord is not workign
 PASS  English / why is it not working
@@ -120,6 +139,15 @@ PASS  Temporary contention retries before committing exactly once
 PASS  Permanent contention is bounded and leaves queue in place
 PASS  Changed focus or clipboard cancels during retry
 PASS  A non-lock error is never retried
+PASS  All hotkey choices leave Win+V to Windows and disable key repeat
+PASS  Held modifier mask 0 and every interrupted paste
+PASS  Held modifier mask 1 and every interrupted paste
+PASS  Held modifier mask 2 and every interrupted paste
+PASS  Held modifier mask 3 and every interrupted paste
+PASS  Held modifier mask 4 and every interrupted paste
+PASS  Held modifier mask 5 and every interrupted paste
+PASS  Held modifier mask 6 and every interrupted paste
+PASS  Held modifier mask 7 and every interrupted paste
 PASS  Windows mode does not intercept either paste chord
 PASS  An uncommitted scan cannot change the live queue
 PASS  Drag stays on a monitor left of the main display
@@ -183,6 +211,9 @@ PASS  Spacing preview, copy and bounds at 200%
 PASS  English preview, copy and bounds at 200%
 PASS  Rewrite preview, copy and bounds at 200%
 PASS  reduced motion at first frame
+PASS  Cached wheel clears the old selection across scale changes
+PASS  Guide opens from More and shows remapped shortcuts at every scale
+PASS  Progress feedback sleeps while static and respects reduced motion
 PASS  Draggable regions leave the wheel and buttons alone
 PASS  Animation settles to opaque and stops scheduling idle frames
 PASS  Windows mode in settings leaves the queue shortcut available
@@ -204,4 +235,4 @@ PASS  Real Hindi model opens and recognises digits
 PASS  Blank dark crop
 PASS  Blank OCR scan does not invent text
 SKIP  Windows native listener and layered surfaces
-PASS 202   FAIL 0
+PASS 233   FAIL 0

@@ -4,6 +4,7 @@ using System.Text;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
+using SmartClipboard.Core;
 
 namespace SmartClipboard.Windows
 {
@@ -124,21 +125,43 @@ namespace SmartClipboard.Windows
             catch (Exception) { return false; }
         }
 
-        // Only inspect the state of paste modifiers and V while handling a requested paste.
+        // No global keyboard hook. Check only the keys needed during a user action.
         private static bool Held(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
-        internal static bool Waiting => Held(0x56) || Held(0x10) || Held(0x12) || Held(0x5B) || Held(0x5C);
+        internal static bool EscapeDown => Held(0x1B);
+        internal static bool OtherModifiers => Held(0x10) || Held(0x5B) || Held(0x5C);
+        internal static bool WaitingFor(bool queue, char trigger) =>
+            OtherModifiers || Held(PasteKey.V) || (queue ? trigger != 'V' && Held(trigger) : Held(0x12));
+        internal static bool Waiting => WaitingFor(false, 'V');
         internal static int InputSize => Marshal.SizeOf(typeof(Input));
-        internal bool SendPaste()
+
+        private static uint Send(PasteKey[] keys)
         {
-            if (!Current || Waiting)
+            var events = new Input[keys.Length];
+            for (int i = 0; i < events.Length; i++)
+            {
+                events[i].type = 1;
+                events[i].data.key.vk = keys[i].Code;
+                events[i].data.key.flags = keys[i].Flags;
+            }
+            return SendInput((uint)events.Length, events, InputSize);
+        }
+        internal bool SendPaste(bool queue, char trigger)
+        {
+            if (!Current || WaitingFor(queue, trigger))
                 return false;
-            Input Key(ushort vk, bool up = false) => new Input { type = 1, data = new Data { key = new Keyboard { vk = vk, flags = up ? 2u : 0u } } };
-            bool held = Held(0x11);
-            var events = held ? new[] { Key(0x56), Key(0x56, true) } : new[] { Key(0x11), Key(0x56), Key(0x56, true), Key(0x11, true) };
-            uint sent = SendInput((uint)events.Length, events, InputSize);
-            if (!held && sent > 0 && sent < events.Length)
-                SendInput(1, new[] { Key(0x11, true) }, InputSize);
-            return sent == events.Length;
+            bool left = queue && Held(PasteKey.LeftAlt), right = queue && Held(PasteKey.RightAlt);
+            // An unknown Alt state must never cause the queue chord to trigger itself.
+            if (Held(0x12) && !left && !right)
+                return false;
+            var keys = PasteKey.Chord(Held(PasteKey.Ctrl), left, right);
+            uint sent = Send(keys);
+            if (sent != 0 && sent < keys.Length)
+            {
+                var cleanup = PasteKey.Cleanup(keys, (int)sent);
+                if (cleanup.Length > 0)
+                    Send(cleanup);
+            }
+            return sent == keys.Length;
         }
         [StructLayout(LayoutKind.Sequential)] private struct Input { public uint type; public Data data; }
         [StructLayout(LayoutKind.Explicit)] private struct Data { [FieldOffset(0)] public Keyboard key; [FieldOffset(0)] public Mouse mouse; }

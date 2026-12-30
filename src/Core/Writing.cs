@@ -65,6 +65,14 @@ namespace SmartClipboard.Core
             Add("necessary", "neccessary necesary neccesary");
             Add("information", "infromation informtion");
             Add("grammar", "grammer grammmar gramar");
+            Add("grammatical", "grammertical grammetical gramaticall gramatical");
+            Add("word", "workd wrod");
+            Add("accurate", "acurate accurrate accurat");
+            Add("between", "betweem betwean");
+            Add("opening", "opeaning openning");
+            Add("finger", "gfinget finget");
+            Add("currently", "curently currenty");
+            Add("shortcut", "shorcut shortuct");
             Add("many", "mnay mannyy");
             Add("issues", "isues issus issuses isssues");
             Add("clipboard", "clipbaord clipboad clipbord clipoard");
@@ -210,6 +218,19 @@ namespace SmartClipboard.Core
             new(@"\bu\b","you"),new(@"\bur\b(?= \w)","your"),new(@"\bi\b","I"),
             new(@"\bmanny (?=issue|problem|feature|thing|file|time|mistake|error|message|word|case|way|change|option|day|server|command|button)","many "),
             new(@" +"," "),new(@"\b(the|a|an|to|and|is|are|it|of|my|your|I|please|for|in) +\1\b","$1"),
+            // Competing determiners. Preserve "the" for a specific noun and
+            // let the existing a/an rules handle indefinite noun phrases.
+            new(@"\b(?:an? the|the (?-i:an?)) (?=[a-z])","the "),
+            new(@"\b(?:an? ){2,}(?=[a-z])","a "),
+            new(@"\b(?:the|an?) (my|your|his|our|their|its) (?=[a-z])","$1 "),
+            new(@"\b(my|your|his|our|their|its) (?:an?|the) (?=[a-z])","$1 "),
+            new(@"\bthis is an? (?=(?:files|documents|mistakes|questions|problems|changes|errors|issues|pictures|apples|messages|options)\b(?:[.!?,]|$))","these are "),
+            new(@"\bthat is an? (?=(?:files|documents|mistakes|questions|problems|changes|errors|issues|pictures|apples|messages|options)\b(?:[.!?,]|$))","those are "),
+            new(@"\b(?:a|an) (files|documents|mistakes|questions|problems|changes|errors|issues|pictures|apples|messages|options)\b(?=[.!?,]|$)","$1"),
+            new(@"\b(one of (?:the|my|our|their|your)) (file|option|feature|problem|issue|friend|project|question|message|error|document|button)\b(?= (?:is|was|has|does|did|will|can)|[.!?,]|$)","$1 $2s"),
+            new(@"\bthis (files|documents|mistakes|questions|errors|issues|messages|options)\b(?= (?:are|were|have)\b)","these $1"),
+            new(@"\bthat (files|documents|mistakes|questions|errors|issues|messages|options)\b(?= (?:are|were|have)\b)","those $1"),
+            new(@"^(the|my|your|this|that|our) (file|document|project|server|service|app|command|button|shortcut|feature) are\b","$1 $2 is"),
             new(@"\b(he|she|it|this|that|everyone|someone|nobody) (are|am)\b","$1 is"),
             new(@"\b(we|you|they|these|those|people) (is|am)\b","$1 are"),
             new(@"\bI (?:are|is)\b","I am"),new(@"\b(I|we|you|they|these|those|people) has\b","$1 have"),
@@ -219,7 +240,7 @@ namespace SmartClipboard.Core
             new(@"^(he|she|it|this|that|everyone|someone) do not\b","$1 does not"),
             new(@"\b(I|we|you|they) does not\b","$1 do not"),
             new(@"\b(the|my|your|our|this) (app|file|server|button|project|shortcut|clipboard|feature|command|service) (?:don't|do not)\b","$1 $2 doesn't"),
-            new(@"\b(the|my|your|our|these|those) (files|servers|buttons|commands|features|shortcuts|apps|issues|problems) (?:is|am)\b","$1 $2 are"),
+            new(@"^(the|my|your|our|these|those) (files|servers|buttons|commands|features|shortcuts|apps|issues|problems) (?:is|am)\b","$1 $2 are"),
             new(@"\b(many|several|multiple|these|those|two|three|few) (issue|file|feature|time|mistake|thing|error|server|command|project|problem|option|day|message|application|version|image|change|button|line|word|example|question|reason)\b(?! (?:type|name|path|code|log|format|number|report|message|size|extension|system|limit|manager|request)s?\b)","$1 $2s"),
             new(@"\bthere is (many|several|multiple|too many|a few|two|three)\b","there are $1"),
             new(@"\bthere are (a|an|one) (problem|issue|error|mistake|file|server|question|reason)\b","there is $1 $2"),
@@ -249,6 +270,9 @@ namespace SmartClipboard.Core
             new(@"\b(did|didn't) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})sent\b","$1 $2send"),
             new(@"\b(did|didn't) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})(work|call|finish|install|complete|start|allow|ask|check|play|open|want|need|help|look|fix)ed\b","$1 $2$3"),
             new(@"\b(did|didn't) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})(receive|like|use|arrive|change)d\b","$1 $2$3"),
+            new(@"\b(did|didn't) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})made\b","$1 $2make"),
+            new(@"\b(did|didn't) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})understood\b","$1 $2understand"),
+            new(@"\b(did|didn't) ((?:(?:he|she|it|they|you|we|I|not) ){0,2})wrote\b","$1 $2write"),
             new(@"\b(have|has|had) took\b","$1 taken"),
             new(@"\b(have|has|had) ate\b","$1 eaten"),
             new(@"\b(have|has|had) came\b","$1 come"),
@@ -270,8 +294,8 @@ namespace SmartClipboard.Core
             new(@"^I (?:am )?having (problem|question|meeting|issue|error)\b","I am having a $1"),
             new(@"^(the|this|my|your) (file|app|server|service|button|command|clipboard|feature|shortcut) not working\b","$1 $2 is not working"),
             new(@"\b(should|could|would) of (been|done|seen|had|sent|gone)\b","$1 have $2"),
-            new(@"\ba (?=(?!uni(?:t|v|que|on)|use|user|useful|one\b|once\b|euro)[aeiou][a-z]+\b|hour\b|honest\b)","an "),
-            new(@"\ban (?=(?!hour\b|honest\b|honour\b|honor\b)[b-df-hj-np-tv-z][a-z]+\b|user\b|unit\b|university\b)","a "),
+            new(@"\ba (?=(?!uni(?:t|v|que|on)|use|user|useful|one\b|once\b|euro|url\b|usb\b)[aeiou][a-z]+\b|hour\b|honest\b)","an "),
+            new(@"\ban (?=(?!hour\b|honest\b|honour\b|honor\b|(?-i:[A-Z]{2,}\b))[b-df-hj-np-tv-z][a-z]+\b|user\b|unit\b|university\b)","a "),
             new(@"\byour (welcome|going|doing|looking|late)\b","you're $1"),
             new(@"\b(let me know|tell me) weather\b","$1 whether"),new(@"\b(discuss(?:ed|ing)?) about\b","$1"),
             new(@"\b(return|reply) back\b","$1"),

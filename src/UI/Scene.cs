@@ -15,7 +15,7 @@ namespace SmartClipboard.UI
         internal string Hot = "", Pressed = "";
         internal bool Reduced;
         internal int Time;
-        internal int MotionEnd = 265;
+        internal int MotionEnd = 247;
         internal virtual bool CanDrag(float x, float y) =>
             !(this is ToolWheel) && x >= 16 && x <= Width - 16 && y >= 14 && y <= 68 && Hit(x, y) == "";
         internal float Opacity => Reduced ? 1 : .075f + .925f * Smooth(Time / 168f);
@@ -62,17 +62,17 @@ namespace SmartClipboard.UI
         internal virtual bool Character(char c) => false;
         internal virtual bool Activate(string key) => false;
         internal virtual bool Animating(int time) => time < MotionEnd && !Reduced;
-        internal void Draw(Graphics g, int time)
+        internal void Draw(Graphics g, int time, bool hostMovesPanel = false)
         {
             Time = time;
             Areas.Clear();
             var state = g.Save();
             try
             {
-                if (!Reduced)
+                if (!Reduced && !hostMovesPanel)
                 {
                     bool wheel = this is ToolWheel;
-                    float rest = 1 - Ease(time / 255f);
+                    float rest = 1 - Ease(time / 212f);
                     float scale = 1 - (wheel ? .088f : .027f) * rest;
                     g.TranslateTransform(0, wheel ? 0 : rest * (Passive ? 6 : 11));
                     Zoom(g, Width / 2f, Height / 2f, scale);
@@ -106,11 +106,17 @@ namespace SmartClipboard.UI
         internal readonly bool Tools;
         internal readonly bool Invokable;
         internal readonly string Message;
-        private readonly int lifetime;
+        private readonly int lifetime, index, count;
         private int paused = -1, held;
         private int Life => (paused >= 0 ? paused : Time) - held;
         internal CopyPill(string message = null, int duration = 3300, bool action = false) : base(message == null ? 180 : Math.Min(486, Math.Max(182, 114 + message.Length * 8)), 76)
         { Message = message; Tools = message == null; Invokable = Tools || action; lifetime = duration; }
+        internal CopyPill(int position, int total) : this(
+            position == total ? "Done   ·   " + total + " / " + total : "Queue   ·   " + position + " / " + total, 1460)
+        {
+            index = position;
+            count = total;
+        }
         internal override bool Passive => true;
         internal override bool CanDrag(float x, float y) => x >= 13 && x <= Width - 13 && y >= 13 && y < 56;
         internal void Pause(int now)
@@ -127,7 +133,22 @@ namespace SmartClipboard.UI
         }
         internal override string Accessible => Tools ? "Copied. Open text tools" : Message;
         internal override bool Done => Life >= lifetime;
-        internal override int FrameDelay => base.FrameDelay > 0 || (Life > lifetime - 175 && paused < 0) ? 15 : paused >= 0 ? 0 : Reduced ? Math.Max(30, lifetime - Life) : 75;
+        internal override int FrameDelay
+        {
+            get
+            {
+                if (base.FrameDelay > 0)
+                    return 15;
+                if (paused >= 0)
+                    return 0;
+                int left = lifetime - Life;
+                if (Reduced)
+                    return Math.Max(1, left);
+                // A static status can sleep right up to the fade. Only the
+                // interactive copy shortcut has a running countdown line.
+                return left <= 175 ? 15 : Tools ? 65 : left - 170;
+            }
+        }
         internal override void Hover(string id, int time)
         {
             if (Invokable && id == "open")
@@ -146,7 +167,19 @@ namespace SmartClipboard.UI
             for (int i = 9; i > 0; i -= 3)
                 Box(g, 14 - i, 17 - i, w + i * 2, 40 + i * 2, 15 + i, Color.FromArgb(4 + (9 - i) * 3, 0, 0, 0));
             Box(g, 14, 13, w, 42, 15, Mix(Paper, Soft, h), Mix(C(0x59544D), Orange, h));
-            Mark(g, 36, 34, 21, Reduced ? 1 : Pop(Time / 238f));
+            if (count > 0)
+            {
+                float progress = (index - 1 + Progress(0, 180)) / count;
+                Arc(g, 36, 34, 10, 0, 360, Quiet, 2.2f);
+                if (progress > 0)
+                    Arc(g, 36, 34, 10, -90, 360 * progress, Orange, 2.2f);
+                if (index == count)
+                    Icon(g, "check", 36, 34, 12, Clay);
+                else
+                    Dot(g, 36, 34, 2.4f, Clay);
+            }
+            else
+                Mark(g, 36, 34, 21, Reduced ? 1 : Pop(Time / 218f));
             if (t > .50f)
             {
                 Color colour = Mix(Paper, Ink, Progress(45, 144));
@@ -166,12 +199,19 @@ namespace SmartClipboard.UI
         }
     }
 
-    internal sealed class ToolWheel : Scene
+    internal sealed class ToolWheel : Scene, IDisposable
     {
         private readonly int words;
+        private Bitmap face;
+        private float faceScale;
+        public void Dispose()
+        {
+            face?.Dispose();
+            face = null;
+        }
         private static readonly string[] Labels = { "Fix English", "Rewrite", "Change case", "More", "History" };
         private static readonly string[] Icons = { "writing", "tone", "LetterCase", "more", "history" };
-        private static readonly string[] Clues = { "Spelling\n& grammar", "Formal\nor casual", "Upper or\nlowercase", "Text\ncleanup", "Recent\n& queued" };
+        private static readonly string[] Clues = { "Spelling\n& grammar", "Formal\nor casual", "Upper or\nlowercase", "Cleanup\n& guide", "Recent\n& queued" };
         private float from = -90, to = -90;
         private int former = -1;
         internal ToolWheel(int words) : base(Geometry.Side, Geometry.Side) { this.words = words; }
@@ -233,32 +273,84 @@ namespace SmartClipboard.UI
             return path;
         }
         private static readonly GraphicsPath[] slices = { Slice(0), Slice(1), Slice(2), Slice(3), Slice(4) };
-        protected override void Paint(Graphics g)
+        private static void Base(Graphics g)
         {
             const float m = Geometry.Mid;
-            int chosen = Index(Hot);
-            float hover = Progress(HoverStart, 145);
             for (int i = 4; i > 0; --i)
                 Dot(g, m, m + 4, 149 + 3.5f * i, Color.FromArgb(53 - i * 11, 0, 0, 0));
             Dot(g, m, m, 149, C(0x514E48));
             Dot(g, m, m, 147.9f, Deep);
+        }
+
+        private void Sector(Graphics g, int i, bool active, float fill, float lift, float t)
+        {
+            const float m = Geometry.Mid;
+            float angle = i * 72 - 90;
+            Color top = Mix(C(0x393733), Pressed == Hot && active ? Orange : C(0xFFB67B), fill);
+            Color bottom = Mix(C(0x282623), C(0xF98C4B), fill);
+            using (var b = new LinearGradientBrush(new PointF(0, 0), new PointF(298, 323), top, bottom))
+                g.FillPath(b, slices[i]);
+            var at = Geometry.Polar(i == 0 ? 98 : i == 2 || i == 3 ? 96 : 100, angle);
+            float x = at.X + (at.X - m) * .026f * lift;
+            float y = at.Y + (at.Y - m) * .026f * lift;
+            if (i == 2)
+                x += 1;
+            Color color = active ? Deep : Mix(Dim, Ink, t);
+            Icon(g, Icons[i], x, y - 11 + 3 * (1 - t), 22 + 1.8f * lift, color);
+            Label(g, Labels[i], x, y + 14 + 3 * (1 - t), i == 2 ? 11.6f : 12.2f, color, true);
+        }
+
+        // Once the wheel is open, reuse the unselected face at the actual display
+        // scale. Only the old and new wedges, pointer and hub change on hover.
+        private bool DrawFace(Graphics g)
+        {
+            if (Reduced || Time < 245)
+                return false;
+            float scale;
+            using (var transform = g.Transform)
+            {
+                var m = transform.Elements;
+                scale = m[0];
+                if (scale <= 0 || scale > 2.5f || m[3] != scale || m[1] != 0 || m[2] != 0 ||
+                    Math.Abs(m[4]) > .001 || Math.Abs(m[5]) > .001)
+                    return false;
+            }
+            if (face == null || faceScale != scale)
+            {
+                Dispose();
+                faceScale = scale;
+                int size = (int)Math.Ceiling(Width * scale);
+                face = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using (var background = Graphics.FromImage(face))
+                {
+                    Prepare(background, scale);
+                    Base(background);
+                    for (int i = 0; i < 5; i++)
+                        Sector(background, i, false, 0, 0, 1);
+                }
+            }
+            var state = g.Save();
+            g.ResetTransform();
+            g.DrawImageUnscaled(face, Point.Empty);
+            g.Restore(state);
+            return true;
+        }
+        protected override void Paint(Graphics g)
+        {
+            const float m = Geometry.Mid;
+            int chosen = Index(Hot);
+            float hover = Progress(HoverStart, 135);
+            bool cached = DrawFace(g);
+            if (!cached)
+                Base(g);
             for (int i = 0; i < 5; i++)
             {
-                float angle = i * 72 - 90;
                 bool active = i == chosen;
-                float fill = active ? .78f + .22f * hover : i == former ? .55f * (1 - hover) : 0;
-                Color top = Mix(C(0x393733), Pressed == Hot && active ? Orange : C(0xFFB67B), fill);
-                Color bottom = Mix(C(0x282623), C(0xF98C4B), fill);
-                using (var b = new LinearGradientBrush(new PointF(0, 0), new PointF(298, 323), top, bottom))
-                    g.FillPath(b, slices[i]);
-                var at = Geometry.Polar(i == 0 ? 98 : i == 2 || i == 3 ? 96 : 100, angle);
-                float x = at.X, y = at.Y;
-                float t = Progress(14 * i, 187);
-                if (i == 2)
-                    x += 1;
-                Color color = active ? Deep : Mix(Dim, Ink, t);
-                Icon(g, Icons[i], x, y - 11 + 3 * (1 - t) - (active ? 1.8f * hover : 0), active ? 23.8f : 22, color);
-                Label(g, Labels[i], x, y + 14 + 3 * (1 - t), i == 2 ? 11.6f : 12.2f, color, true);
+                float fill = active ? .64f + .36f * hover : i == former ? .56f * (1 - hover) : 0;
+                if (cached && fill <= 0)
+                    continue;
+                float lift = active ? hover : i == former ? .5f * (1 - hover) : 0;
+                Sector(g, i, active, fill, lift, Progress(14 * i, 187));
             }
             if (chosen >= 0)
                 Arc(g, m, m, 143.7f, Angle(Time) - 16, 32, Orange, 2.4f);
@@ -284,16 +376,16 @@ namespace SmartClipboard.UI
         private static readonly string[] names = { "Remove formatting", "Remove extra spaces", "Join lines from a PDF", "Make a single line" };
         internal static readonly Tool[] Actions = { Tool.Plain, Tool.Spacing, Tool.Paragraphs, Tool.OneLine };
         private readonly string[] hints;
-        internal MoreScene(Clip item) : base(436, 363)
+        internal MoreScene(Clip item) : base(436, 416)
         {
             hints = new[]{item.Rich?"Keep text and line breaks, drop fonts and links.":"This copy is already plain text.",
                 "Keep tabs and line breaks intact.","Reconnect wrapped lines. Keep paragraphs.","Replace all line breaks and tabs with spaces."};
         }
-        internal override string Accessible => "More text tools. Choose an action to review its result.";
+        internal override string Accessible => "More text tools and shortcut guide.";
         internal override string Key(Keys k) => k == Keys.Back ? "back" : base.Key(k);
         protected override void Paint(Graphics g)
         {
-            Card(g, 16, 14, 404, 329, 22);
+            Card(g, 16, 14, 404, 382, 22);
             Button(g, "back", "", 35, 33, 31, 30, false, false, "back");
             Label(g, "More text tools", 78, 48, 17, Ink, true, 250);
             Button(g, "close", "", 376, 33, 28, 30, false, false, "close");
@@ -310,6 +402,8 @@ namespace SmartClipboard.UI
                 Label(g, hints[i], 81, y + 38, 11.6f, Dim, false, 292);
                 Icon(g, "right", 386, y + 29, 15, on ? Orange : Dim);
             }
+            Button(g, "guide", "Shortcut guide", 33, 334, 370, 42, false, true);
+            Icon(g, "right", 386, 355, 16, Clay);
         }
     }
 }
