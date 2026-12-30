@@ -1,4 +1,4 @@
-Smart Clipboard 1.0.2
+Smart Clipboard 1.0.4
 Linux + Mono, graphical test session, local Tesseract 5
 
 PASS  plain text preserves every character
@@ -42,16 +42,20 @@ PASS  cancel targets
 PASS  hit map across ring
 PASS  work areas, DPI and negative monitor coordinates
 PASS  chip beside pointer
+PASS  Single copies are immediate, bursts wait for a pause
+PASS  The copied chip sleeps on hover and expires after 2350 active ms
+PASS  Only mouse button presses count for outside dismissal
+PASS  Outside presses use signed monitor coordinates
 PASS  duplicate FIFO and most recent first
 PASS  restart and skip
 PASS  refuse to advance on wrong item
 PASS  copy after finishing starts fresh
 PASS  reordering and invalid moves
 PASS  manual queue survives subsequent copies
-PASS  reset live mode
-PASS  history capacity
+PASS  normal copy never restarts a cleared queue
+PASS  history capacity leaves queued items intact
 PASS  expiration honours cursor
-PASS  live queue cleared with history
+PASS  clear Recent independently of explicit queue
 PASS  combine order and repeats
 PASS  combine bounds
 PASS  classify code and links
@@ -61,7 +65,7 @@ PASS  malformed images rejected
 PASS  image pasted as unique PNG without overwriting
 PASS  history draws screenshots and releases thumbnails
 PASS  saved group delete needs confirmation
-PASS  expiration affects recent but not a loaded group
+PASS  sleep expires temporary queue and Recent but retains the saved group
 PASS  combine blocks nontext
 PASS  rich and plain routing
 PASS  image folder vs site
@@ -80,6 +84,53 @@ PASS  name accepts spaces and backspace handles a surrogate pair
 PASS  wheel keyboard opening and dismissal
 PASS  pill pause and timeout
 PASS  motion endpoints
+PASS  Ctrl+C alone, including older copies, never supplies a queue item
+PASS  Explicit A B A ignores ordinary copies between taps
+PASS  A history clip shows queue age from its explicit addition
+PASS  Expiring an inactive queue leaves a Recent save in progress
+PASS  A stale queue click after sleep cannot paste a row
+PASS  A normal copy never extends queue lifetime
+PASS  New queue action after idle drops the earlier batch
+PASS  Successful paste extends idle time without extending the item cap
+PASS  A failed paste cannot extend idle time
+PASS  Moving entries retains their original expiry
+PASS  Saved items start a fresh queue session when loaded
+PASS  Clock moving backwards does not revive stale items
+PASS  Full queue refuses another item without losing the first
+PASS  Existing settings migrate without changing remapped shortcuts
+PASS  History and queue settings cover the advertised time limits
+PASS  Queue copy key state 0 and all partial input lengths
+PASS  Queue copy key state 1 and all partial input lengths
+PASS  Queue copy key state 2 and all partial input lengths
+PASS  Queue copy key state 3 and all partial input lengths
+PASS  Queue copy key state 4 and all partial input lengths
+PASS  Queue copy key state 5 and all partial input lengths
+PASS  Queue copy key state 6 and all partial input lengths
+PASS  Queue copy key state 7 and all partial input lengths
+PASS  Queue copy key state 8 and all partial input lengths
+PASS  Queue copy key state 9 and all partial input lengths
+PASS  Queue copy key state 10 and all partial input lengths
+PASS  Queue copy key state 11 and all partial input lengths
+PASS  Queue copy key state 12 and all partial input lengths
+PASS  Queue copy key state 13 and all partial input lengths
+PASS  Queue copy key state 14 and all partial input lengths
+PASS  Queue copy key state 15 and all partial input lengths
+PASS  Queue copy key state 16 and all partial input lengths
+PASS  Queue copy key state 17 and all partial input lengths
+PASS  Queue copy key state 18 and all partial input lengths
+PASS  Queue copy key state 19 and all partial input lengths
+PASS  Queue copy key state 20 and all partial input lengths
+PASS  Queue copy key state 21 and all partial input lengths
+PASS  Queue copy key state 22 and all partial input lengths
+PASS  Queue copy key state 23 and all partial input lengths
+PASS  Queue copy key state 24 and all partial input lengths
+PASS  Queue copy key state 25 and all partial input lengths
+PASS  Queue copy key state 26 and all partial input lengths
+PASS  Queue copy key state 27 and all partial input lengths
+PASS  Queue copy key state 28 and all partial input lengths
+PASS  Queue copy key state 29 and all partial input lengths
+PASS  Queue copy key state 30 and all partial input lengths
+PASS  Queue copy key state 31 and all partial input lengths
 PASS  English / this is a the file
 PASS  English / this is an the file.
 PASS  English / this is the a file
@@ -165,7 +216,7 @@ PASS  Spelling suggestion limits
 PASS  Large message bypasses English rules
 PASS  No gratuitous changes to code fences
 PASS  Default shortcut values
-PASS  All 81 shortcut presets avoid overlap
+PASS  All 243 shortcut presets avoid overlap
 PASS  Bad settings recover to defaults
 PASS  Settings cancellation leaves live keys unchanged
 PASS  Screen selection works in either direction
@@ -175,7 +226,7 @@ PASS  Uncertain OCR word aligned with preview
 PASS  TSV keeps code indentation and operators
 PASS  OCR ignores broken rows and layout nodes
 PASS  Hindi OCR text passes through
-PASS  Review edits do not duplicate queue items
+PASS  Review edits remain outside the queue
 PASS  Quick copy toast opens review
 PASS  tray icon decodes
 PASS  chip, dial and history panel at 100%
@@ -211,6 +262,22 @@ PASS  Spacing preview, copy and bounds at 200%
 PASS  English preview, copy and bounds at 200%
 PASS  Rewrite preview, copy and bounds at 200%
 PASS  reduced motion at first frame
+PASS  History hover stays idle after the pointer settles
+PASS  Tab, footer and confirmation changes require a full paint
+PASS  History hover matches fresh pixels at 100% on tab 0
+PASS  History hover matches fresh pixels at 100% on tab 1
+PASS  History hover matches fresh pixels at 125% on tab 0
+PASS  History hover matches fresh pixels at 125% on tab 1
+PASS  History hover matches fresh pixels at 150% on tab 0
+PASS  History hover matches fresh pixels at 150% on tab 1
+PASS  History hover matches fresh pixels at 175% on tab 0
+PASS  History hover matches fresh pixels at 175% on tab 1
+PASS  History hover matches fresh pixels at 200% on tab 0
+PASS  History hover matches fresh pixels at 200% on tab 1
+PASS  History hover matches fresh pixels at 225% on tab 0
+PASS  History hover matches fresh pixels at 225% on tab 1
+PASS  Copy pill gives Queue its own button and drag still works
+PASS  Queue shortcut, button-only mode and timer are editable
 PASS  Cached wheel clears the old selection across scale changes
 PASS  Guide opens from More and shows remapped shortcuts at every scale
 PASS  Progress feedback sleeps while static and respects reduced motion
@@ -235,4 +302,4 @@ PASS  Real Hindi model opens and recognises digits
 PASS  Blank dark crop
 PASS  Blank OCR scan does not invent text
 SKIP  Windows native listener and layered surfaces
-PASS 233   FAIL 0
+PASS 300   FAIL 0

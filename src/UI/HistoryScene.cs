@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Collections.Generic;
@@ -50,7 +51,7 @@ namespace SmartClipboard.UI
             Typing = false;
             if (Queue)
                 RevealNext();
-            MotionEnd = Time + 245;
+            MotionEnd = Time + 148;
             change = Time;
         }
         internal override void Scroll(int direction)
@@ -136,13 +137,28 @@ namespace SmartClipboard.UI
             Model.Saved.AddRange(newGroups);
             return true;
         }
+        // Never act on a row index from before an expiry. A change in a
+        // different tab should not dismiss a group or interrupt a name edit.
+        internal bool RefreshExpired(int oldRecent, int oldQueue)
+        {
+            if (saving || !(Tab == 0 && oldRecent != Model.Recent.Count ||
+                Queue && oldQueue != Model.Line.Count))
+                return false;
+            Switch(Tab);
+            if (!Queue || Model.Line.Count > 0)
+                error = Queue ? "Queue updated. Check the next item." : "Recent clips updated. Select again.";
+            return true;
+        }
         internal override bool Activate(string key)
         {
             if (saving)
                 return true;
+            int oldRecent = Model.Recent.Count, oldQueue = Model.Line.Count;
+            if (Model.Expire(DateTime.UtcNow) && RefreshExpired(oldRecent, oldQueue))
+                return true;
             error = "";
             if (key == "cancel")
-            { Typing = false; confirm = ""; Hot = ""; MotionEnd = Time + 245; change = Time; oldTab = Tab; return true; }
+            { Typing = false; confirm = ""; Hot = ""; MotionEnd = Time + 148; change = Time; oldTab = Tab; return true; }
             if (key == "yes")
             {
                 string task = confirm;
@@ -189,8 +205,8 @@ namespace SmartClipboard.UI
             { Model.Advance(Model.Next); RevealNext(); return true; }
             if (key == "life")
             {
-                double h = Model.Lifetime.TotalHours;
-                Model.Lifetime = TimeSpan.FromHours(h == 1 ? 8 : h == 8 ? 24 : h == 24 ? .25 : 1);
+                int i = Array.IndexOf(Board.HistoryMinutes, (int)Model.Lifetime.TotalMinutes);
+                Model.Lifetime = TimeSpan.FromMinutes(Board.HistoryMinutes[(i + 1) % Board.HistoryMinutes.Length]);
                 Model.Expire(DateTime.UtcNow);
                 LifetimeChanged?.Invoke();
                 Switch(0);
@@ -216,14 +232,14 @@ namespace SmartClipboard.UI
                     focus = -1;
                     Hot = "";
                     first = 0;
-                    MotionEnd = Time + 245;
+                    MotionEnd = Time + 148;
                     change = Time;
                     oldTab = Tab;
                 }
                 else if (Queue)
                 { focus = i; }
                 else if (!selections.Remove(i))
-                { selections.Add(i); selectedIndex = i; selectedAt = Time; MotionEnd = Time + 220; }
+                { selections.Add(i); selectedIndex = i; selectedAt = Time; MotionEnd = Time + 130; }
                 return true;
             }
             if (key.StartsWith("up", StringComparison.Ordinal) || key.StartsWith("dn", StringComparison.Ordinal))
@@ -238,7 +254,7 @@ namespace SmartClipboard.UI
         }
         private readonly Dictionary<Clip, Bitmap> images = new Dictionary<Clip, Bitmap>();
         internal Action Invalidate;
-        internal string NextKey = "Ctrl + Alt + V";
+        internal string NextKey = "Ctrl + Alt + V", AddKey = "Ctrl + Shift + C", IdleLabel = "2 min";
         private bool disposed;
         private static readonly System.Threading.SemaphoreSlim decoder = new System.Threading.SemaphoreSlim(1);
         private async void StartThumbnail(Clip item)
@@ -286,40 +302,120 @@ namespace SmartClipboard.UI
             g.Restore(state);
             return true;
         }
-        private string Age(Clip c)
+        private static string Age(DateTime since)
         {
-            int minutes = (int)(DateTime.UtcNow - c.Created).TotalMinutes;
+            int minutes = (int)(DateTime.UtcNow - since).TotalMinutes;
             return minutes < 1 ? "Now" : minutes < 60 ? minutes + "m" : minutes < 1440 ? minutes / 60 + "h" : minutes / 1440 + "d";
+        }
+        // A pointing device should feel attached to a row. Entrance, tab
+        // switches and selections still animate, hover needs just one paint.
+        internal override void Hover(string key, int time)
+        {
+            Hot = key;
+            HoverStart = time - 150;
+        }
+        private int HoverRow(string key)
+        {
+            if (key.Length == 0)
+                return -1;
+            int prefix = key.StartsWith("row", StringComparison.Ordinal) ? 3 :
+                key.StartsWith("go", StringComparison.Ordinal) || key.StartsWith("up", StringComparison.Ordinal)
+                || key.StartsWith("dn", StringComparison.Ordinal) ? 2 : 0;
+            if (prefix == 0 || !int.TryParse(key.Substring(prefix), out int index)
+                || index < first || index >= first + Rows || index >= Count)
+                return -2;
+            return index;
+        }
+        internal bool PaintHover(Graphics g, string previous)
+        {
+            // Only patch a settled frame. The footer may share a "go" id
+            // with a selected row, so use the full paint on that transition.
+            if (Typing || saving || confirm != "" || error != "" || Pressed != "" || FrameDelay != 0)
+                return false;
+            int oldRow = HoverRow(previous), newRow = HoverRow(Hot);
+            if (oldRow == -2 || newRow == -2 || (oldRow < 0 && newRow < 0) ||
+                (selections.Count == 1 && (previous == "go" + selections[0] || Hot == "go" + selections[0])))
+                return false;
+            float scale;
+            using (var transform = g.Transform)
+                scale = transform.Elements[0];
+            if (scale < 1)
+                return false;
+            int original = Areas.Count;
+            try
+            {
+                if (oldRow >= 0)
+                    RepaintRow(g, oldRow, scale);
+                if (newRow >= 0 && newRow != oldRow)
+                    RepaintRow(g, newRow, scale);
+            }
+            finally
+            {
+                // Layout and keyboard order have not changed.
+                Areas.RemoveRange(original, Areas.Count - original);
+            }
+            return true;
+        }
+        private void RepaintRow(Graphics g, int i, float scale)
+        {
+            int y = Top + (i - first) * Row;
+            // Fractional Windows scaling can leave a partially blended
+            // border on a previous hover. Clear complete device pixels.
+            int x1 = (int)Math.Floor(27 * scale), x2 = (int)Math.Ceiling(427 * scale);
+            int y1 = (int)Math.Floor((y - 1) * scale), y2 = (int)Math.Ceiling((y + 53) * scale);
+            var state = g.Save();
+            g.ResetTransform();
+            g.SmoothingMode = SmoothingMode.None;
+            using (var brush = new SolidBrush(Paper))
+                g.FillRectangle(brush, x1, y1, x2 - x1, y2 - y1);
+            g.Restore(state);
+            RowButton(g, i, y, 0);
+        }
+        private static Color Accent(string icon)
+        {
+            switch (icon)
+            {
+                case "Link": return C(0x91D9BB);
+                case "Code": return C(0xCEB6EB);
+                case "Files": return C(0xE6C881);
+                case "Image": return C(0xF0AC9A);
+                case "queue": return Clay;
+                default: return C(0xDDDAD3);
+            }
         }
         private void RowButton(Graphics g, int i, float y, float shift)
         {
             string row = "row" + i;
             bool over = Hot == row || Hot == "go" + i;
+            bool hovered = over || Hot == "up" + i || Hot == "dn" + i;
             bool marked = selections.Contains(i);
             bool next = Queue && i == Model.Position;
-            float active = marked && selectedIndex == i ? Progress(selectedAt, 160) : 1;
-            Color bg = marked || next ? Peach : over || i == focus ? Soft : Paper;
+            float active = marked && selectedIndex == i ? Progress(selectedAt, 120) : 1;
+            Color bg = marked || next ? (hovered ? Mix(Peach, Orange, .09f) : Peach)
+                : hovered || i == focus ? C(0x353431) : Paper;
             var state = g.Save();
             g.TranslateTransform(shift + 3 * (1 - active), 0);
             if (bg != Paper)
-                Box(g, 29, y, 396, 51, 13, Mix(Paper, bg, active));
+                Box(g, 29, y, 396, 51, 12, Mix(Paper, bg, active),
+                    hovered ? Mix(bg, marked || next ? Orange : Dim, .20f) : (Color?)null);
             else if (i < Count - 1)
-                Stroke(g, 76, y + 52, 411, y + 52, Quiet);
+                Stroke(g, 84, y + 52, 411, y + 52, C(0x353532));
             Area(row, 29, y, 396, 51);
             var item = ListSaved ? null : Contents[i];
             var saved = ListSaved ? Model.Saved[i] : null;
             string icon = ListSaved ? (saved.Queue ? "queue" : "Files") : item.Kind.ToString();
-            Box(g, 39, y + 9, 33, 33, 10, marked || next ? Orange : Quiet);
+            Color accent = Queue ? Ink : Accent(icon);
+            Box(g, 39, y + 9, 33, 33, 10, marked || next ? Orange : Mix(Paper, accent, hovered ? .16f : .09f));
             if (marked)
                 Label(g, (selections.IndexOf(i) + 1).ToString(), 55.5f, y + 25, 14, Deep, true);
             else if (Queue)
                 Label(g, (i + 1).ToString("00"), 55.5f, y + 25, 12, next ? Deep : Ink, true);
             else if (!DrawMiniature(g, item, y))
-                Icon(g, icon, 55.5f, y + 25, 19, Ink);
+                Icon(g, icon, 55.5f, y + 25, 18, accent);
             string title = ListSaved ? saved.Name : item.Summary;
             string meta = ListSaved ? (saved.Queue ? "Queue" : "Collection") + "    ·    " + saved.Items.Length + " items" :
                 (next ? "Next   ·   " : Queue && i < Model.Position ? "Done   ·   " : "") + item.Kind +
-                (item.Rich ? "   ·   Formatted" : "") + "   ·   " + Age(item);
+                (item.Rich ? "   ·   Formatted" : "") + "   ·   " + Age(Queue ? Model.AddedAt(i) : item.Created);
             Label(g, title, 84, y + 16, 13.4f, Ink, true, Queue ? 215 : 281);
             Label(g, meta, 84, y + 35, 11.5f, next ? Clay : Dim, false, Queue ? 215 : 280);
             if (Queue)
@@ -346,15 +442,24 @@ namespace SmartClipboard.UI
                 return;
             }
 
-            Card(g, 16, 14, 422, 466, 23);
-            Mark(g, 48, 47, 23);
-            Label(g, "Clipboard", 69, 46, 22, Ink, true, 220);
+            Card(g, 16, 14, 422, 466, 22);
+            // A single soft top light. The list itself stays opaque and flat
+            // so that rows can be refreshed independently at any display scale.
+            using (var surface = Round(17, 15, 420, 464, 21))
+            using (var light = new LinearGradientBrush(new PointF(0, 15), new PointF(0, 112), C(0x2E2D2B), Paper))
+            {
+                var header = g.Save();
+                g.SetClip(surface);
+                g.FillRectangle(light, 17, 15, 420, 97);
+                g.Restore(header);
+            }
+            Mark(g, 49, 48, 24);
+            Label(g, "Clipboard", 71, 47, 20, Ink, true, 161);
             Button(g, "close", "", 387, 31, 31, 31, false, false, "close");
             if (Queue && !Typing && confirm == "")
             {
-                string mode = Model.Live ? "Live queue" : "Fixed queue";
-                Dot(g, 248, 47, 3.5f, Model.Live ? Orange : Dim);
-                Label(g, mode, 259, 46, 12.2f, Dim, true, 120);
+                Dot(g, 244, 47, 3.5f, Orange);
+                Label(g, IdleLabel + " idle limit", 255, 46, 12.2f, Dim, true, 126);
             }
             if (Typing || confirm != "")
             {
@@ -385,24 +490,31 @@ namespace SmartClipboard.UI
                     Label(g, error == "" ? "Only saved groups stay on this PC after you quit." : error, 65, top + 123, 11.7f, error == "" ? Dim : Clay, false, 330);
                 }
                 else
-                    Label(g, confirm == "delete" ? "Removes this group from Saved." : Queue ? "New copies will fill the queue in order." : "Also clears a live queue. Saved groups stay.", 65, top + 69, 12.5f, Dim, false, 331);
+                    Label(g, confirm == "delete" ? "Removes this group from Saved." : Queue ? "Recent clips and saved groups stay." : "Queue and saved groups stay.", 65, top + 69, 12.5f, Dim, false, 331);
                 int by = top + (Typing ? 158 : 108);
                 Button(g, "cancel", "Cancel", 64, by, 128, 40);
                 Button(g, Typing ? "store" : "yes", Typing ? "Save" : confirm == "delete" ? "Delete" : "Clear", 201, by, 189, 40, true);
                 g.Restore(state);
                 return;
             }
-            float t = Progress(change, 195);
+            float t = Progress(change, 136);
             if (group == null)
             {
-                Box(g, 35, 77, 384, 38, 13, Soft);
-                Box(g, 38 + 126 * (oldTab + (Tab - oldTab) * t), 80, 126, 32, 11, Orange);
+                Stroke(g, 34, 114, 420, 114, Quiet);
+                Box(g, 45 + 126 * (oldTab + (Tab - oldTab) * t), 112, 112, 2.5f, 1.25f, Orange);
                 for (int j = 0; j < 3; j++)
                 {
                     string key = "tab" + j;
-                    Area(key, 38 + j * 126, 80, 126, 32);
-                    string name = j == 0 ? "Recent" : j == 1 ? "Queue  " + Math.Max(0, Model.Line.Count - Model.Position) : "Saved";
-                    Label(g, name, 101 + j * 126, 95, 13, Math.Abs(oldTab + (Tab - oldTab) * t - j) < .50f ? Deep : Hot == key ? Clay : Ink, true);
+                    float x = 101 + j * 126;
+                    Area(key, x - 63, 74, 126, 41);
+                    if (Hot == key && Tab != j)
+                        Box(g, x - 56, 76, 112, 32, 10, Soft);
+                    string name = j == 0 ? "Recent" : j == 1 ? "Queue" : "Saved";
+                    int amount = j == 0 ? Model.Recent.Count : j == 1 ? Math.Max(0, Model.Line.Count - Model.Position) : Model.Saved.Count;
+                    Color fg = Tab == j ? Clay : Hot == key ? Ink : Dim;
+                    Label(g, name, x - 15, 91, 13.2f, fg, true);
+                    Box(g, x + 17, 82, 26, 19, 7, Tab == j ? Peach : Soft);
+                    Label(g, amount > 99 ? "99+" : amount.ToString(), x + 30, 91, 11.5f, fg, true);
                 }
             }
             else
@@ -416,10 +528,10 @@ namespace SmartClipboard.UI
                 Dot(g, 227, 223, 29, Soft);
                 Icon(g, ListSaved ? "Files" : Queue ? "queue" : "copy", 227, 223, 25, Orange);
                 Label(g, ListSaved ? "No saved groups" : Queue ? "Ready for a new queue" : "No recent clips", 227, 280, 19, Ink, true);
-                Label(g, ListSaved ? "Select clips in Recent to save a collection." : Queue ? "Copy items, then press " + NextKey + "." : "Copy text, images or files to get started.", 227, 309, 13, Dim);
+                Label(g, ListSaved ? "Select clips in Recent to save a collection." : Queue ? "Add with " + AddKey + ". Paste with " + NextKey + "." : "Copy text, images or files to get started.", 227, 309, 13, Dim);
             }
             for (int row = 0; row < Rows && row + first < Count; row++)
-                RowButton(g, first + row, Top + row * Row, (1 - Progress(change + row * 13, 178)) * 9 * (Tab < oldTab ? -1 : 1));
+                RowButton(g, first + row, Top + row * Row, (1 - Progress(change + row * 6, 116)) * 5 * (Tab < oldTab ? -1 : 1));
             if (Count > Rows)
                 Box(g, 429, Top + 270f * first / Count, 2, 270f * Rows / Count, 1, C(0xBFAC95));
             Stroke(g, 34, 413, 420, 413, Quiet);
@@ -441,7 +553,7 @@ namespace SmartClipboard.UI
                         Label(g, "Queue finished", 334, 445, 12.5f, Dim, true);
                 }
                 else
-                    Label(g, "Live queue   ·   Keeps repeated copies", 227, 445, 12.5f, Dim);
+                    Label(g, "Only items you add will appear here", 227, 445, 12.5f, Dim);
             }
             else if (ListSaved)
                 Label(g, "Saved collections and reusable queues", 227, 445, 12.5f, Dim);
@@ -464,9 +576,9 @@ namespace SmartClipboard.UI
                 Button(g, "load", "Load as queue", 34, 427, 386, 36, true);
             else
             {
-                string keep = Model.Lifetime.TotalHours < 1 ? "15 min" : Model.Lifetime.TotalHours + " h";
+                string keep = Model.Lifetime.TotalHours < 1 ? Model.Lifetime.TotalMinutes + " min" : Model.Lifetime.TotalHours + " h";
                 Button(g, "life", "Keep for " + keep, 34, 427, 125, 36);
-                Label(g, "Select in order", 240, 445, 11.8f, Dim);
+                Label(g, "Click rows to select", 250, 445, 11.7f, Dim);
                 if (Count > 0)
                     Button(g, "clear", "Clear", 344, 427, 74, 36);
             }

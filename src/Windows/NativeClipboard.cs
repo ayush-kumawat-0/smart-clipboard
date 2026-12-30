@@ -24,7 +24,8 @@ namespace SmartClipboard.Windows
         internal event Action Changed;
         internal event Action<HotAction> Command;
         internal uint Version => GetClipboardSequenceNumber();
-        internal bool OwnsContent => GetClipboardOwner() == Handle;
+        internal IntPtr Owner => GetClipboardOwner();
+        internal bool OwnsContent => Owner == Handle;
 
         internal NativeClipboard()
         {

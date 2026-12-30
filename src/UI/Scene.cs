@@ -104,12 +104,20 @@ namespace SmartClipboard.UI
     internal sealed class CopyPill : Scene
     {
         internal readonly bool Tools;
+        internal int QuietMs { get; private set; }
+        internal CopyPill AfterCopy(long sinceLastMs)
+        {
+            // Only presentation waits for a pause. The caller has already
+            // recorded the clip and updated all paste shortcuts.
+            QuietMs = sinceLastMs >= 0 && sinceLastMs < 800 ? 260 : 0;
+            return this;
+        }
         internal readonly bool Invokable;
         internal readonly string Message;
         private readonly int lifetime, index, count;
         private int paused = -1, held;
         private int Life => (paused >= 0 ? paused : Time) - held;
-        internal CopyPill(string message = null, int duration = 3300, bool action = false) : base(message == null ? 180 : Math.Min(486, Math.Max(182, 114 + message.Length * 8)), 76)
+        internal CopyPill(string message = null, int duration = 2350, bool action = false) : base(message == null ? 257 : Math.Min(486, Math.Max(182, 114 + message.Length * 8)), 76)
         { Message = message; Tools = message == null; Invokable = Tools || action; lifetime = duration; }
         internal CopyPill(int position, int total) : this(
             position == total ? "Done   ·   " + total + " / " + total : "Queue   ·   " + position + " / " + total, 1460)
@@ -131,7 +139,7 @@ namespace SmartClipboard.UI
             held += now - paused;
             paused = -1;
         }
-        internal override string Accessible => Tools ? "Copied. Open text tools" : Message;
+        internal override string Accessible => Tools ? "Copied. Open text tools or add this copy to the queue" : Message;
         internal override bool Done => Life >= lifetime;
         internal override int FrameDelay
         {
@@ -151,13 +159,18 @@ namespace SmartClipboard.UI
         }
         internal override void Hover(string id, int time)
         {
-            if (Invokable && id == "open")
+            if (Invokable && (id == "open" || id == "enqueue"))
                 Pause(time);
             else
                 Resume(time);
             base.Hover(id, time);
         }
-        internal override string Hit(float x, float y) => Invokable && x >= 13 && x <= Width - 13 && y > 13 && y < 56 ? "open" : "";
+        internal override string Hit(float x, float y)
+        {
+            if (!Invokable || x < 13 || x > Width - 13 || y <= 13 || y >= 56)
+                return "";
+            return Tools && x >= 129 && x <= 219 ? "enqueue" : "open";
+        }
         internal float Fade => Reduced ? 1 : Smooth((lifetime - Life) / 170f);
         protected override void Paint(Graphics g)
         {
@@ -188,8 +201,14 @@ namespace SmartClipboard.UI
                         Dot(g, 14 + w - 17 + c * 4, 34 + 4 * r, .96f, Mix(Quiet, Dim, .58f + .42f * h));
                 if (Tools)
                 {
-                    Label(g, h > 0 ? "Tools" : "Copied", 85, 33, 13, colour, true);
-                    Icon(g, "right", 129 + 2 * h, 34, 15, Mix(Orange, Clay, h));
+                    Label(g, Hot == "open" ? "Tools" : "Copied", 79, 33, 13, colour, true);
+                    Icon(g, "right", 114 + 2 * h, 34, 14, Mix(Orange, Clay, h));
+                    float q = Hot == "enqueue" ? Progress(HoverStart, 125) : 0;
+                    var state = g.Save();
+                    Zoom(g, 174, 34, Pressed == "enqueue" ? .96f : 1 + q * .024f);
+                    Box(g, 132, 19, 84, 30, 10, Mix(Paper, Mix(Peach, Orange, q), t));
+                    Label(g, "+ Queue", 174, 33, 12.5f, Mix(Paper, Mix(Clay, Deep, q), t), true);
+                    g.Restore(state);
                     if (!Reduced)
                         Stroke(g, 29, 52, 29 + (w - 31) * Math.Max(0, 1 - (float)Life / lifetime), 52, Orange, 1.7f);
                 }

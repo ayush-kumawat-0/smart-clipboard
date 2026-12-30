@@ -18,7 +18,10 @@ namespace SmartClipboard.UI
         private Point origin, grip, resting;
         private readonly bool panel;
         private bool entering, reuseOpening;
-        private const int EntranceMs = 182;
+        private const int EntranceMs = 168;
+        private bool listening, waiting;
+        private Timer fallback;
+        private MouseButtons previousButtons;
         private readonly Action<string> execute;
         private int Now => (int)Math.Min(clock.ElapsedMilliseconds, int.MaxValue);
         internal FloatingLayer(Point point, Scene page, Action<string> execute, bool animate = true)
@@ -46,15 +49,77 @@ namespace SmartClipboard.UI
         }
         protected override void WndProc(ref Message m)
         {
+            // Keep the transparent margins and drop shadow out of the
+            // editor's way. The body of the button remains draggable.
+            if (ShowWithoutActivation && m.Msg == 0x84 && !pressing && scale > 0 &&
+                (waiting || !OnButton(PopupMouse.ScreenPoint(unchecked((uint)m.LParam.ToInt64())))))
+            { m.Result = new IntPtr(-1); return; } // WM_NCHITTEST / HTTRANSPARENT
             if (ShowWithoutActivation && m.Msg == 0x21)
             { m.Result = new IntPtr(3); return; }
+            if (listening && m.Msg == PopupMouse.Input)
+            {
+                bool pressed = PopupMouse.TryPress(m.LParam, out Point point);
+                base.WndProc(ref m); // Let Windows release the input packet before closing.
+                if (pressed)
+                    ObserveClick(point);
+                return;
+            }
             base.WndProc(ref m);
+        }
+        private bool OnButton(Point point) =>
+            Page.CanDrag((point.X - Left) / scale, (point.Y - Top) / scale);
+        internal void ObserveClick(Point screen)
+        {
+            if (!Page.Passive || !ready || pressing || dragging || IsDisposed || Disposing)
+                return;
+            if (waiting || !OnButton(screen))
+                Close();
+        }
+        private void ObserveOutsidePresses()
+        {
+            if (!Page.Passive || Environment.OSVersion.Platform != PlatformID.Win32NT)
+                return;
+            listening = PopupMouse.Listen(Handle);
+            if (listening)
+                return;
+            // Restricted desktops may refuse raw input. Only sample buttons
+            // while the notification is present and only on a new press.
+            previousButtons = MouseButtons;
+            fallback = new Timer { Interval = 20 };
+            fallback.Tick += (s, e) =>
+            {
+                var buttons = MouseButtons;
+                bool pressed = (buttons & ~previousButtons) != 0;
+                previousButtons = buttons;
+                if (pressed)
+                    ObserveClick(Cursor.Position);
+            };
+            fallback.Start();
+        }
+        private void StopObserving()
+        {
+            if (listening)
+            {
+                listening = false;
+                PopupMouse.Listen(IntPtr.Zero);
+            }
+            fallback?.Dispose();
+            fallback = null;
         }
         internal void Redraw() => Render(false);
         private void Render(bool tick)
         {
             if (buffer == null || IsDisposed || Disposing)
                 return;
+            if (waiting)
+            {
+                if (!tick)
+                    return;
+                waiting = false;
+                if (MouseButtons != MouseButtons.None || OnButton(Cursor.Position))
+                { Close(); return; }
+                clock.Restart();
+            }
             int now = Now;
             // The host can move and fade an unchanged panel from its existing
             // surface. Repaint immediately on real input or an asynchronous edit.
@@ -92,6 +157,18 @@ namespace SmartClipboard.UI
         {
             base.OnLoad(e);
             buffer = new LayerBuffer(Size);
+            ObserveOutsidePresses();
+            if (Page is CopyPill pill && pill.QuietMs > 0)
+            {
+                // No painted pixels or hit targets until the burst stops.
+                // Replacing the window cancels its pending presentation too.
+                waiting = true;
+                buffer.Draw(g => { });
+                buffer.Present(Handle, Location, 0);
+                frames.Interval = pill.QuietMs;
+                frames.Start();
+                return;
+            }
             if (panel && !Page.Reduced)
             {
                 resting = Location;
@@ -109,7 +186,7 @@ namespace SmartClipboard.UI
             if (!Page.Passive)
                 Activate();
         }
-        protected override void OnFormClosing(FormClosingEventArgs e) { ready = false; base.OnFormClosing(e); }
+        protected override void OnFormClosing(FormClosingEventArgs e) { ready = false; StopObserving(); base.OnFormClosing(e); }
         protected override void OnDeactivate(EventArgs e)
         {
             base.OnDeactivate(e);
@@ -121,13 +198,24 @@ namespace SmartClipboard.UI
         {
             if (Page.Hot == id || IsDisposed || Disposing)
                 return;
+            string previous = Page.Hot;
             Page.Hover(id, Now);
-            Cursor = id == "" ? Cursors.Default : Cursors.Hand;
+            if (Page is HistoryScene history && !entering && !frames.Enabled && !pressing && buffer != null)
+            {
+                history.Time = Now;
+                if (buffer.Patch(g => { Art.Prepare(g, scale); return history.PaintHover(g, previous); }))
+                {
+                    buffer.Present(Handle, Location, 255);
+                    return;
+                }
+            }
             Redraw();
         }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (waiting)
+                return;
             if (pressing && movable)
             {
                 var point = Cursor.Position;
@@ -140,10 +228,10 @@ namespace SmartClipboard.UI
                 return;
             }
             string key = At(e);
-            Hover(key);
             var pointer = key != "" || Page.CanDrag(e.X / scale, e.Y / scale) ? Cursors.Hand : Cursors.Default;
             if (Cursor != pointer)
                 Cursor = pointer;
+            Hover(key);
         }
         protected override void OnMouseLeave(EventArgs e)
         {
@@ -166,6 +254,8 @@ namespace SmartClipboard.UI
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
+            if (waiting)
+            { Close(); return; }
             if (e.Button != MouseButtons.Left)
             { Close(); return; }
             pressing = true;
@@ -187,7 +277,7 @@ namespace SmartClipboard.UI
             pressing = false;
             Capture = false;
             var key = At(e);
-            if (Page is CopyPill pill && key != "open")
+            if (Page is CopyPill pill && key != "open" && key != "enqueue")
                 pill.Resume(Now);
             if (dragging)
             {
@@ -241,7 +331,7 @@ namespace SmartClipboard.UI
         protected override void Dispose(bool disposing)
         {
             if (disposing)
-            { frames.Dispose(); buffer?.Dispose(); buffer = null; (Page as IDisposable)?.Dispose(); }
+            { StopObserving(); frames.Dispose(); buffer?.Dispose(); buffer = null; (Page as IDisposable)?.Dispose(); }
             base.Dispose(disposing);
         }
     }

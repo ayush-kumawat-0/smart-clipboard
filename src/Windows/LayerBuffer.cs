@@ -49,6 +49,12 @@ namespace SmartClipboard.Windows
             }
         }
 
+        internal bool Patch(Func<Graphics, bool> paint)
+        {
+            using (var g = Graphics.FromImage(buffer))
+                return paint(g);
+        }
+
         internal void Present(IntPtr window, Point location, byte opacity)
         {
             Point src = Point.Empty;

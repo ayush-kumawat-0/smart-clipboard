@@ -15,14 +15,14 @@ namespace SmartClipboard
         private int checkingAccess, spellingActive;
         private Clip scan;
         private ScreenText lastScan;
-        private static readonly HotAction[] primary = { HotAction.History, HotAction.Next, HotAction.Screen };
+        private static readonly HotAction[] primary = { HotAction.History, HotAction.Next, HotAction.Screen, HotAction.Enqueue };
         private string busyKey;
         private bool RegisterKeys()
         {
             clipboard.Options = options;
             busyKey = null;
             foreach (var key in primary)
-                if (!clipboard.Bind(key, true) && busyKey == null)
+                if (!clipboard.Bind(key, key != HotAction.Enqueue || options.QueueKey) && busyKey == null)
                     busyKey = options.Key(key);
             shortcutWarning = busyKey != null;
             return !shortcutWarning;
@@ -34,6 +34,8 @@ namespace SmartClipboard
             {
                 if (key != "save")
                     return;
+                if (!panel.Draft.Button && !panel.Draft.QueueKey)
+                { panel.Error = "Enable the copy button or choose a queue shortcut."; return; }
                 var previous = options;
                 bool Release()
                 {
@@ -60,6 +62,9 @@ namespace SmartClipboard
                     panel.Error = conflict + " is busy. Pick another shortcut.";
                     return;
                 }
+                Expire();
+                board.QueueIdle = TimeSpan.FromSeconds(Preferences.QueueSeconds[options.TimeoutIndex]);
+                Expire();
                 if (!options.Plain && backup != null)
                     Restore();
                 BindPaste();
@@ -288,13 +293,9 @@ namespace SmartClipboard
                     bool copied = status == ClipStatus.Ready;
                     scan = item;
                     lastScan = result;
+                    board.Record(item);
                     if (copied)
-                    {
-                        board.Record(item);
                         copiedFrom = null;
-                    }
-                    else
-                        board.Remember(item);
                     UpdateTip();
                     if (popup != null && !popup.Page.Passive)
                         return;

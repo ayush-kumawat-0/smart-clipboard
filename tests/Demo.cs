@@ -14,11 +14,12 @@ namespace SmartClipboard.Tests
             var m = new Board();
             void Add(string t, int mins)
             { m.Record(new Clip(t, created: DateTime.UtcNow.AddMinutes(-mins))); }
-            Add("Notes from the weekly review", 27);
-            Add("sudo systemctl status nginx", 18);
+            Add("Notes from the weekly review", 13);
+            Add("sudo systemctl status nginx", 9);
             Add("https://docs.aws.amazon.com", 6);
             Add("Ship the latest build on Friday.", 1);
             Add("Follow up with the design team", 0);
+            m.Load(new[] { m.Recent[2], m.Recent[1], m.Recent[0] });
             return m;
         }
         internal static Bitmap Paint(Scene page, float scale, int time)

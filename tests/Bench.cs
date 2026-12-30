@@ -26,6 +26,22 @@ namespace SmartClipboard.Tests
                     Console.WriteLine(page.GetType().Name + " average draw (ms) " + (timer.Elapsed.TotalMilliseconds / 50).ToString("F2"));
                 }
             }
+            using (var history = new HistoryScene(Demo.Data()))
+            using (var frame = Demo.Paint(history, 1, 500))
+            {
+                const int count = 100;
+                var timer = Stopwatch.StartNew();
+                for (int i = 0; i < count; i++)
+                using (var g = Graphics.FromImage(frame))
+                {
+                    Art.Prepare(g, 1);
+                    var previous = history.Hot;
+                    history.Hover("row" + (i % 5), 500);
+                    if (!history.PaintHover(g, previous))
+                        throw new InvalidOperationException("Unexpected full repaint");
+                }
+                Console.WriteLine("Row hover average draw (ms) " + (timer.Elapsed.TotalMilliseconds / count).ToString("F2"));
+            }
             var watch = Stopwatch.StartNew();
             var p = new Preview(clip, Tool.OneLine);
             using (var b = Demo.Paint(p, 1, 450))

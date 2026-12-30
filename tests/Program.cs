@@ -40,6 +40,7 @@ namespace SmartClipboard.Tests
             RunClipboardChecks();
             RunMemoryChecks();
             RunGeometryChecks();
+            PopupChecks();
             PartTwo();
             FinalChecks();
             if (args.Contains("--ui"))
@@ -50,6 +51,7 @@ namespace SmartClipboard.Tests
                 if (dir != null)
                     Directory.CreateDirectory(dir);
                 Visuals(dir);
+                HistoryHoverChecks();
                 FinalUi(args.Contains("--ocr"));
                 if (dir != null)
                     Extras.Screens(dir);
@@ -211,9 +213,8 @@ namespace SmartClipboard.Tests
             Board Setup()
             {
                 var m = new Board();
-                m.Record(a);
-                m.Record(b);
-                m.Record(repeat);
+                foreach (var item in new[] { a, b, repeat })
+                { m.Record(item); m.Enqueue(item); }
                 return m;
             }
             Check("duplicate FIFO and most recent first", () =>
@@ -230,13 +231,23 @@ namespace SmartClipboard.Tests
             });
             Check("restart and skip", () => { var m = Setup(); m.Advance(a); m.Restart(); Same(a, m.Next); });
             Check("refuse to advance on wrong item", () => { var m = Setup(); m.Advance(b); Same(a, m.Next); });
-            Check("copy after finishing starts fresh", () => { var m = Setup(); for (int i = 0; i < 3; i++) m.Advance(m.Next); m.Record(b); Same(1, m.Line.Count); Same(4, m.Recent.Count); });
+            Check("copy after finishing starts fresh", () => { var m = Setup(); for (int i = 0; i < 3; i++) m.Advance(m.Next); m.Record(b); m.Enqueue(b); Same(1, m.Line.Count); Same(4, m.Recent.Count); });
             Check("reordering and invalid moves", () => { var m = Setup(); m.Move(1, -1); m.Move(0, -1); m.Move(5, 1); Same(b, m.Next); });
             Check("manual queue survives subsequent copies", () => { var m = Setup(); m.Load(new[] { b, a }); m.Record(repeat); Same(2, m.Line.Count); Same(b, m.Next); });
-            Check("reset live mode", () => { var m = Setup(); m.Load(new[] { b, a }); m.Reset(); m.Record(a); Same(1, m.Line.Count); Require(m.Live); });
-            Check("history capacity", () => { var m = Setup(); for (int i = 0; i < Board.Limit + 12; i++) m.Record(new Clip(i.ToString())); Same("12", m.Next.Text); Same(Board.Limit, m.Recent.Count); });
-            Check("expiration honours cursor", () => { var m = new Board(); var old = new Clip("test", created: DateTime.UtcNow.AddHours(-2)); m.Record(old); m.Record(a); m.Advance(old); m.Expire(DateTime.UtcNow); Same(a, m.Next); Same(0, m.Position); });
-            Check("live queue cleared with history", () => { var m = Setup(); m.ClearHistory(); Same(0, m.Line.Count); Same(0, m.Recent.Count); });
+            Check("normal copy never restarts a cleared queue", () => { var m = Setup(); m.Load(new[] { b, a }); m.Reset(); m.Record(a); Same(0, m.Line.Count); Same(null, m.Next); });
+            Check("history capacity leaves queued items intact", () => { var m = Setup(); for (int i = 0; i < Board.Limit + 12; i++) m.Record(new Clip(i.ToString())); Same(a, m.Next); Same(Board.Limit, m.Recent.Count); });
+            Check("expiration honours cursor", () =>
+            {
+                var m = new Board { QueueIdle = TimeSpan.FromMinutes(5) };
+                var now = DateTime.UtcNow;
+                m.Enqueue(a, now.AddMinutes(-5));
+                m.Enqueue(b, now.AddMinutes(-2));
+                m.Advance(a, now.AddMinutes(-1));
+                m.Expire(now);
+                Same(b, m.Next);
+                Same(0, m.Position);
+            });
+            Check("clear Recent independently of explicit queue", () => { var m = Setup(); m.ClearHistory(); Same(3, m.Line.Count); Same(0, m.Recent.Count); });
             Check("combine order and repeats", () => Same("B\r\nA\r\nB", Board.Combine(new[] { b, a, b }).Text));
             Check("combine bounds", () => Same(null, Board.Combine(new[] { a, new Clip(new string('z', TextTools.MaxChars)) })));
             Check("classify code and links", () => { Same(Kind.Link, new Clip("https://example.com").Kind); Same(Kind.Code, new Clip("sudo systemctl status nginx").Kind); });
@@ -304,14 +315,18 @@ namespace SmartClipboard.Tests
                 p.Activate("yes");
                 Same(0, m.Saved.Count);
             });
-            Check("expiration affects recent but not a loaded group", () =>
+            Check("sleep expires temporary queue and Recent but retains the saved group", () =>
             {
                 var m = Setup();
-                m.Load(new[] { a, b });
+                var group = new SavedGroup(true, "Test", new[] { a, b });
+                m.Saved.Add(group);
+                m.Load(group.Items);
                 m.Expire(DateTime.UtcNow.AddHours(2));
                 Same(0, m.Recent.Count);
-                Same(2, m.Line.Count);
-                Same(a, m.Next);
+                Same(0, m.Line.Count);
+                Same(null, m.Next);
+                Same(1, m.Saved.Count);
+                Same(a, m.Saved[0].Items[0]);
             });
             Check("combine blocks nontext", () => Same(null, Board.Combine(new[] { a, img })));
             var rich = new Clip("bold", new byte[] { 10, 20, 0 }, new byte[] { 1, 30, 0 });
@@ -359,7 +374,7 @@ namespace SmartClipboard.Tests
                 page.Activate("make");
                 Same(1, page.Tab);
                 Same(repeat, m.Next);
-                Require(!m.Live);
+                Same(2, m.Line.Count);
                 page.Activate("dn0");
                 Same(a, m.Next);
                 page.Activate("skip");

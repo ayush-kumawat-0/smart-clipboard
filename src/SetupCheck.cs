@@ -36,8 +36,11 @@ namespace SmartClipboard
             Test("Queue keeps repeated entries", () =>
             {
                 var b = new Board();
+                b.Record(new Clip("ordinary copy"));
+                if (b.Next != null)
+                    return false;
                 foreach (char ch in "ABA")
-                    b.Record(new Clip(ch.ToString()));
+                    b.Enqueue(new Clip(ch.ToString()));
                 string result = "";
                 for (int i = 0; i < 3; i++)
                 { result += b.Next.Text; b.Advance(b.Next); }
@@ -81,11 +84,21 @@ namespace SmartClipboard
             if (native)
             {
                 Test("Windows clipboard listener", () => { using (var n = new NativeClipboard()) return n.Handle != IntPtr.Zero; }, "Restart Windows and retry.");
-                Test("Transparent Windows popups", () =>
+                Test("Popup display and dismissal", () =>
                 {
-                    using (var host = new FloatingLayer(Cursor.Position, new CopyPill("Checking the display…"), s => { }, false))
-                    { host.Show(); Application.DoEvents(); bool visible = host.Visible; host.Close(); return visible; }
-                }, "Try a local Windows desktop.");
+                    using (var host = new FloatingLayer(Cursor.Position, new CopyPill(), s => { }, false))
+                    {
+                        host.Show();
+                        Application.DoEvents();
+                        if (!host.Visible || host.IsDisposed)
+                            return false;
+                        host.ObserveClick(new Point(host.Left + host.Width / 2, host.Top + host.Height / 2));
+                        if (!host.Visible)
+                            return false;
+                        host.ObserveClick(new Point(host.Left - 5, host.Top));
+                        return !host.Visible;
+                    }
+                }, "Retry on a local desktop without clicking during the check.");
                 Test("Screen review editor", () =>
                 {
                     var location = Cursor.Position;
@@ -113,7 +126,7 @@ namespace SmartClipboard
             string report = Run(true, out bool ok);
             Environment.ExitCode = ok ? 0 : 1;
             MessageBox.Show(report + "\r\n\r\nUse ordinary sample text to check live copying and paste shortcuts.",
-                "Smart Clipboard 1.0.2   ·   " + (ok ? "Setup checks passed" : "Review setup"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                "Smart Clipboard 1.0.4   ·   " + (ok ? "Setup checks passed" : "Review setup"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
     }
 }

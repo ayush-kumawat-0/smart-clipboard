@@ -4,7 +4,11 @@
 
 ## The text wheel
 
-Select text and press **Ctrl+C**. The small **Copied** button disappears if you ignore it. Hover to keep it open. Drag it anywhere on the working area to move it. A hand cursor marks the draggable button and the top bar of each rectangular panel. The wheel itself stays in place while you select an action. Click it and move to a sector. The entire sector turns orange and the centre explains its purpose. Click to choose, or hold the left button and drag across sectors before releasing. Click the centre, release outside the wheel or press Esc to cancel.
+Select text and press **Ctrl+C**. The **Copied** button has two areas. Click **Copied** to open text tools, or **+ Queue** to add just this copy to the paste queue. Click anywhere outside the button to dismiss it, including elsewhere in the same editor. You can start the next selection with that click. The button disappears after about 2.35 seconds on its own. Hover to keep it open or drag it to move it.
+
+**When copying quickly**, the first confirmation appears straight away. If another copy follows within 800 ms, the previous confirmation closes and the next one waits for a 260 ms pause. A click during that pause cancels the pending popup. If you have started dragging a selection or your pointer is already over the intended spot, the app skips the popup. These rules affect feedback only. Check **Ctrl+Alt+H** for the items that were captured. Choose **Text tools** from the tray to use your current copy at any time. To hide the ordinary copy shortcut permanently, turn off **Show button after copying** in Settings. Queue feedback and errors can still appear.
+
+A hand cursor marks the draggable button and the top bar of each rectangular panel. The wheel itself stays in place while you select an action. Click it and move to a sector. The entire sector turns orange and the centre explains its purpose. Click to choose, or hold the left button and drag across sectors before releasing. Click the centre, release outside the wheel or press Esc to cancel.
 
 | Action | When to use it |
 | --- | --- |
@@ -39,7 +43,8 @@ Click **Copied → More → Shortcut guide** or right-click the tray icon and ch
 
 | Default | What happens |
 | --- | --- |
-| Ctrl+C | Normal copying. The wheel is optional. |
+| Ctrl+C | Normal copy. You can click **+ Queue** to add that text separately. |
+| Ctrl+Shift+C | Copy the selection into the temporary queue. Wait for **Queued**. |
 | Ctrl+V | Paste supported rich text as plain text by default. Paste images and files normally. |
 | Ctrl+Shift+V | Use original HTML or RTF formatting when both applications support it. |
 | Ctrl+Alt+C | Drag a rectangle around visible text on the monitor under your pointer. Release to copy. |
@@ -54,6 +59,18 @@ Click **Copied → More → Shortcut guide** or right-click the tray icon and ch
 | Esc | Cancel a screen selection, pending scan or uncommitted review edits. |
 
 Right-click the tray icon and open **Settings**. Click a shortcut to choose one of three combinations. **Save settings** checks for registration conflicts. Reset defaults restores all settings on that panel after you save. You can also disable the copy button, turn off motion or leave normal Ctrl+V behaviour to Windows. Use **Text tools** from the tray to reopen the wheel after the copy button disappears.
+
+### Copy to queue
+
+Select an item and press **Ctrl+Shift+C**. Lift the letter after each press. Look for **Queued** and the number of pending items after a pause. Check **Ctrl+Alt+H → Queue** if you dismissed the button. The app requests one fresh system copy using Ctrl+Insert. This also changes the current Windows clipboard, just like an ordinary copy. An empty selection can behave differently in editors that copy the entire line.
+
+If the source app does not support Ctrl+Insert, does not identify itself as the clipboard owner, blocks synthetic input or takes too long to respond, the shortcut can fail. Try ordinary **Ctrl+C → + Queue** for text. For other supported clips, open **Ctrl+Alt+H → Recent**, select items in order and choose **Queue**. This replaces the temporary batch. **Queue** also accepts an explicitly loaded saved group. Ordinary copies, automatic scans and edits never refill it.
+
+**Ctrl+Shift+C is a global shortcut while the app is running.** It can take over another program's shortcut, such as Inspect in Chrome. In **Settings**, click **Copy to queue** to cycle through **Ctrl+Shift+C**, **Ctrl+Alt+X** and **Button only**. Save the setting to apply it. Button only releases the shortcut and enables the floating copy button. One click adds one clip. The next Ctrl+C is still a normal copy.
+
+**Try a mixed sequence.** Queue A with Ctrl+Shift+C. Copy a phrase using Ctrl+C and leave it alone. Copy B with Ctrl+C and click **+ Queue**. Queue A again with the shortcut. Click a blank line, hold Ctrl+Alt and tap V three times. Expect **ABA**. If the queue is empty, the shortcut shows a hint and sends nothing. A new copy or changing windows during a burst stops pending pastes. Wait for the previous paste to appear before changing fields.
+
+**Timeouts.** In **Settings → Clear inactive queue after**, choose 30 seconds, 1 minute, 2 minutes (default) or 5 minutes. Adding to the queue, loading, advancing or restarting it refreshes the idle timer. Plain Ctrl+C leaves the timer alone. Each temporary item also has a five-minute limit from the time you added it. The app checks expiry before queue operations and periodically while open. A saved group remains available. Loading it starts a fresh timer.
 
 ### Switch between Smart paste and Windows paste
 
@@ -77,14 +94,16 @@ The app attempts to copy the result automatically. Click the review message or c
 
 ### Recent, Queue and Saved
 
-- **Recent** shows up to 60 supported clips within an 80 MB budget. Select items in your preferred order. Pick **Combine & paste** for multiple text entries, **Queue** to create a fixed order or **Save** to name a collection. **Keep for** cycles through 15 minutes, 1 hour, 8 hours and 24 hours.
-- **Queue** starts in live mode. Clear it, then copy A, B and A separately. Close the panel, focus a blank document and hold **Ctrl+Alt** while tapping **V** three times. Lift only V between taps. Expect **ABA**. If you assigned another key, use that letter. The progress ring counts items sent. Wait for the text to appear before switching fields. A focus change, a new copy or a blocked paste can stop a sequence. Check the next item in Queue before continuing. Reorder with the arrows. Skip, restart or save a queue. Loading a saved group or queueing selected clips creates a fixed queue. Clear Queue to follow new copies again.
-- **Saved** keeps only groups you explicitly name. Open a group to use it, load it as a queue or delete it. Clearing Recent also clears the live queue. It leaves saved groups intact.
+The tab counts show recent clips, remaining queue items and named groups. Select a row to mark it or use the paste icon on the right to paste it directly. In Queue, the numbered amber row is next. Use the up and down buttons to change the order.
+
+- **Recent** shows up to 60 supported clips within an 80 MB budget. Use **Keep for** to choose 5, 15, 30 or 60 minutes. New installations default to 15 minutes. Earlier 8-hour or 24-hour preferences now use 1 hour. Select items in order to combine text, make a queue or save a collection.
+- **Queue** holds up to 60 explicitly added items and 80 MB. It shows time since each item entered the queue. Reorder, skip, restart or save the batch. Adding after the last item starts a new batch. **Clear** in Queue clears only the temporary queue.
+- **Saved** keeps groups you explicitly name. Open a group to use it, load it as a queue or delete it. Clearing Recent leaves queued items and saved groups intact. To remove an item everywhere, check each of these locations and Windows clipboard history separately.
 - **Images** paste into compatible applications. In a local Explorer folder Ctrl+V saves a copied screenshot as a new PNG with a unique name. If the folder is ambiguous the app asks you to select it. Ordinary file copies keep their usual Windows behaviour. Saved file entries refer to the original paths, so moving those files can break a later paste.
 
 ## Local data and limits
 
-Recent clips and the live queue are held in memory. Named collections and queues use Windows user protection in `%LOCALAPPDATA%\Ayush\SmartClipboard\saved.bin`. The limit is 40 groups and 32 MB total before protection. Preferences are in `HKCU\Software\Ayush\SmartClipboard`. Optional sign-in uses the `SmartClipboard.Ayush` value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+Recent clips and the temporary queue are held in memory. Named collections and queues use Windows user protection in `%LOCALAPPDATA%\Ayush\SmartClipboard\saved.bin`. The limit is 40 groups and 32 MB total before protection. Preferences are in `HKCU\Software\Ayush\SmartClipboard`. Optional sign-in uses the `SmartClipboard.Ayush` value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 
 The app performs recognition locally and does not save screenshots from screen selection. It skips several Windows clipboard exclusion markers. Some programs may still copy sensitive information without marking it. Quit before handling secrets and clear unwanted clips or groups. Windows clipboard history and other clipboard apps are independent.
 

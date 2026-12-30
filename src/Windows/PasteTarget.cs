@@ -153,7 +153,30 @@ namespace SmartClipboard.Windows
             // An unknown Alt state must never cause the queue chord to trigger itself.
             if (Held(0x12) && !left && !right)
                 return false;
-            var keys = PasteKey.Chord(Held(PasteKey.Ctrl), left, right);
+            return SendOnce(PasteKey.Chord(Held(PasteKey.Ctrl), left, right));
+        }
+
+        internal static bool TriggerDown(char trigger) => Held(trigger);
+        internal static bool NewCopyGesture => Held('C') || Held('X') || Held(0x01) || Held(0x02) || EscapeDown;
+        internal bool ProducedCopy(IntPtr owner)
+        {
+            if (owner == IntPtr.Zero || !Current)
+                return false;
+            GetWindowThreadProcessId(owner, out uint source);
+            return source != 0 && source == pid;
+        }
+        internal bool CopySelection()
+        {
+            if (!Current || NewCopyGesture || Held(0x5B) || Held(0x5C) || Held(PasteKey.Insert))
+                return false;
+            bool left = Held(PasteKey.LeftAlt), right = Held(PasteKey.RightAlt);
+            bool ls = Held(PasteKey.LeftShift), rs = Held(PasteKey.RightShift);
+            if (Held(0x12) && !left && !right || Held(0x10) && !ls && !rs)
+                return false;
+            return SendOnce(PasteKey.Copy(Held(PasteKey.Ctrl), left, right, ls, rs));
+        }
+        private static bool SendOnce(PasteKey[] keys)
+        {
             uint sent = Send(keys);
             if (sent != 0 && sent < keys.Length)
             {

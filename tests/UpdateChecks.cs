@@ -10,6 +10,7 @@ namespace SmartClipboard.Tests
     {
         private static void UpdateChecks()
         {
+            QueueChecks();
             void English(string input, string output)
             {
                 Check("English / " + input, () => Same(output, Writing.Correct(input)));
@@ -123,7 +124,7 @@ namespace SmartClipboard.Tests
             {
                 int attempts = 0, delay = 0;
                 var board = new Board();
-                board.Record(new Clip("A"));
+                board.Enqueue(new Clip("A"));
                 var status = PastePlan.Retry(() => { attempts++; return ClipStatus.Busy; }, () => true,
                     ms => { delay += ms; return Task.CompletedTask; }).GetAwaiter().GetResult();
                 Same(ClipStatus.Busy, status);
@@ -215,7 +216,8 @@ namespace SmartClipboard.Tests
                 var board = new Board();
                 var first = new Clip("A");
                 board.Record(first);
-                board.Remember(new Clip("review only"));
+                board.Enqueue(first);
+                board.Record(new Clip("review only"));
                 Same(first, board.Next);
                 Same(2, board.Recent.Count);
                 Same(1, board.Line.Count);
@@ -235,6 +237,38 @@ namespace SmartClipboard.Tests
 
         private static void UpdateUiChecks()
         {
+            Check("Copy pill gives Queue its own button and drag still works", () =>
+            {
+                var p = new CopyPill();
+                Same("open", p.Hit(66, 38));
+                Same("enqueue", p.Hit(172, 38));
+                Require(p.CanDrag(165, 30));
+                p.Hover("enqueue", 200);
+                p.Time = 4100;
+                Require(!p.Done);
+                p.Hover("", 4100);
+                p.Time = 7300;
+                Require(p.Done);
+            });
+            Check("Queue shortcut, button-only mode and timer are editable", () =>
+            {
+                var p = new SettingsScene(new Preferences());
+                using (var b = Demo.Paint(p, 1, 500))
+                {
+                    Same("key4", p.Hit(300, 488));
+                    Same("timeout", p.Hit(300, 532));
+                    Same("save", p.Hit(300, 600));
+                }
+                p.Activate("key4");
+                Same("Ctrl + Alt + X", p.Draft.Key(HotAction.Enqueue));
+                p.Activate("pref0");
+                Require(!p.Draft.Button);
+                p.Activate("key4");
+                Require(!p.Draft.QueueKey && p.Draft.Button);
+                p.Activate("timeout");
+                Same(3, Preferences.Parse(p.Draft.Encode()).TimeoutIndex);
+                Same("Button only", new ShortcutScene(p.Draft, false).Chords[3]);
+            });
             Check("Cached wheel clears the old selection across scale changes", () =>
             {
                 using (var wheel = new ToolWheel(12))
@@ -259,9 +293,9 @@ namespace SmartClipboard.Tests
                 foreach (var key in Preferences.Choices)
                     prefs.Rotate(key);
                 var guide = new ShortcutScene(prefs, true);
-                Same("Ctrl + Alt + N", guide.Chords[3]);
-                Same("Ctrl + Alt + J", guide.Chords[4]);
-                Same("Ctrl + Alt + R", guide.Chords[5]);
+                Same("Ctrl + Alt + N", guide.Chords[4]);
+                Same("Ctrl + Alt + J", guide.Chords[5]);
+                Same("Ctrl + Alt + R", guide.Chords[6]);
                 Same("Ctrl + Alt + F", guide.Chords[2]);
                 Require(guide.Tip.Contains("Tap N"));
                 Same("back", guide.Key(System.Windows.Forms.Keys.Back));
@@ -273,18 +307,18 @@ namespace SmartClipboard.Tests
                     using (var b = Demo.Paint(guide, scale, 600))
                     {
                         Same("guide", more.Hit(210, 355));
-                        Same("windows", guide.Hit(120, 510));
-                        Same("configure", guide.Hit(330, 510));
+                        Same("windows", guide.Hit(120, 548));
+                        Same("configure", guide.Hit(330, 548));
                         Require(guide.CanDrag(200, 22));
                         Require(!guide.CanDrag(413, 45));
                     }
                 }
                 prefs.Plain = false;
                 var native = new ShortcutScene(prefs, false);
-                Same("Win + V", native.Chords[7]);
+                Same("Win + V", native.Chords[8]);
                 Same("Ctrl + Shift + V", native.Chords[2]);
                 Same("", native.Key(System.Windows.Forms.Keys.Back));
-                Same("Ctrl + Alt + N", native.Chords[3]);
+                Same("Ctrl + Alt + N", native.Chords[4]);
             });
             Check("Progress feedback sleeps while static and respects reduced motion", () =>
             {
@@ -337,7 +371,7 @@ namespace SmartClipboard.Tests
                 {
                     Same("key1", panel.Hit(304, 372));
                     Same("", panel.Hit(304, 450));
-                    Same("save", panel.Hit(309, 506));
+                    Same("save", panel.Hit(309, 600));
                 }
             });
             Check("Queue panel permits hotkey except in confirmation", () =>

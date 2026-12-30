@@ -3,7 +3,7 @@ using System.Threading.Tasks;
 
 namespace SmartClipboard.Core
 {
-    internal enum HotAction { History = 1, Next, Plain, Original, Screen }
+    internal enum HotAction { History = 1, Next, Plain, Original, Screen, Enqueue }
     internal enum PasteMode { Original, Plain, Selected, Folder, Blocked }
     internal static class PastePlan
     {

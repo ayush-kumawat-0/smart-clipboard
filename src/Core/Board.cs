@@ -87,80 +87,92 @@ namespace SmartClipboard.Core
         internal readonly List<Clip> Recent = new List<Clip>();
         internal readonly List<Clip> Line = new List<Clip>();
         internal readonly List<SavedGroup> Saved = new List<SavedGroup>();
-        internal bool Live { get; private set; } = true;
         internal int Position { get; private set; }
         internal Clip Next => Position < Line.Count ? Line[Position] : null;
-        internal TimeSpan Lifetime = TimeSpan.FromHours(1);
+        internal TimeSpan Lifetime = TimeSpan.FromMinutes(15);
+        internal TimeSpan QueueIdle = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan QueueLimit = TimeSpan.FromMinutes(5);
+        private readonly List<DateTime> queuedAt = new List<DateTime>();
+        private DateTime lastAction;
+        internal DateTime AddedAt(int index) => queuedAt[index];
+        internal static readonly int[] HistoryMinutes = { 5, 15, 30, 60 };
 
-        internal void Record(Clip clip) => Remember(clip, true);
-        internal void Remember(Clip clip, bool queue = false)
+        // Recording a copy has no effect on the paste order. A queue entry
+        // requires the shortcut, the button, or explicitly loading a selection.
+        internal void Record(Clip clip)
         {
             Recent.Insert(0, clip);
-            if (Live && queue)
-            {
-                if (Next == null)
-                    Reset();
-                Line.Add(clip);
-            }
+            TrimRecent();
+        }
+        private void TrimRecent()
+        {
             long used = Recent.Sum(c => c.Bytes);
             while (Recent.Count > Limit || used > MaxBytes)
             {
-                var old = Recent.Last();
-                used -= old.Bytes;
+                used -= Recent.Last().Bytes;
                 Recent.RemoveAt(Recent.Count - 1);
-                if (Live)
-                    Remove(old);
             }
         }
-
         internal void Revise(Clip item, Clip updated)
         {
             int i = Recent.IndexOf(item);
             if (i < 0)
             { Record(updated); return; }
             Recent[i] = updated;
-            int pos = Line.IndexOf(item);
-            if (Live && pos >= 0)
-                Line[pos] = updated;
-            while (Recent.Sum(c => c.Bytes) > MaxBytes)
-            {
-                var old = Recent.Last();
-                Recent.RemoveAt(Recent.Count - 1);
-                if (Live)
-                    Remove(old);
-            }
+            // The queue holds the exact snapshot that the user chose.
+            TrimRecent();
         }
 
+        internal bool Enqueue(Clip clip, DateTime? when = null)
+        {
+            DateTime now = when ?? DateTime.UtcNow;
+            ExpireQueue(now);
+            if (clip == null || clip.Bytes > MaxBytes)
+                return false;
+            if (Next == null)
+                Reset();
+            if (Line.Count >= Limit || Line.Sum(c => c.Bytes) + clip.Bytes > MaxBytes)
+                return false;
+            Line.Add(clip);
+            queuedAt.Add(now);
+            lastAction = now;
+            return true;
+        }
+
+        internal bool ExpireQueue(DateTime now)
+        {
+            if (Line.Count == 0)
+                return false;
+            if (now < lastAction || now - lastAction >= QueueIdle)
+            { Reset(); return true; }
+            int before = Line.Count;
+            for (int i = before - 1; i >= 0; --i)
+                if (now - queuedAt[i] >= QueueLimit)
+                    Drop(i);
+            return Line.Count != before;
+        }
         internal bool Expire(DateTime now)
         {
-            int count = Recent.RemoveAll(c => now - c.Created >= Lifetime);
-            if (Live)
-                for (int i = Line.Count - 1; i >= 0; i--)
-                    if (now - Line[i].Created >= Lifetime)
-                    { Drop(i); count++; }
-            return count > 0;
+            bool queueChanged = ExpireQueue(now);
+            return Recent.RemoveAll(c => now - c.Created >= Lifetime || c.Created > now) > 0 || queueChanged;
         }
-        internal void ClearHistory()
-        {
-            Recent.Clear();
-            if (Live)
-                Reset();
-        }
+        internal void ClearHistory() => Recent.Clear();
         internal void Reset()
         {
             Line.Clear();
-            Live = true;
+            queuedAt.Clear();
             Position = 0;
+            lastAction = default;
         }
-        internal bool Load(IEnumerable<Clip> clips)
+        internal bool Load(IEnumerable<Clip> clips, DateTime? when = null)
         {
             var items = clips.ToList();
             if (items.Count == 0 || items.Count > Limit || items.Sum(c => c.Bytes) > MaxBytes)
                 return false;
-            Line.Clear();
+            Reset();
+            lastAction = when ?? DateTime.UtcNow;
             Line.AddRange(items);
-            Position = 0;
-            Live = false;
+            queuedAt.AddRange(Enumerable.Repeat(lastAction, items.Count));
             return true;
         }
         // Position is a cursor into the order. Rearranging entries never silently restarts pasting.
@@ -172,24 +184,29 @@ namespace SmartClipboard.Core
             var temp = Line[i];
             Line[i] = Line[other];
             Line[other] = temp;
+            DateTime time = queuedAt[i];
+            queuedAt[i] = queuedAt[other];
+            queuedAt[other] = time;
         }
-        internal void Advance(Clip expected)
+        internal void Advance(Clip expected, DateTime? when = null)
         {
-            if (Next != null && ReferenceEquals(Next, expected))
-                Position++;
+            if (Next == null || !ReferenceEquals(Next, expected))
+                return;
+            Position++;
+            lastAction = when ?? DateTime.UtcNow;
         }
-        internal void Restart() { Position = 0; }
+        internal void Restart() { Position = 0; lastAction = DateTime.UtcNow; }
         internal void Drop(int index)
         {
             if (index < 0 || index >= Line.Count)
                 return;
             Line.RemoveAt(index);
+            queuedAt.RemoveAt(index);
             if (index < Position)
                 Position--;
             if (Line.Count == 0)
                 Reset();
         }
-        private void Remove(Clip old) => Drop(Line.IndexOf(old));
 
         internal static Clip Combine(IList<Clip> parts)
         {

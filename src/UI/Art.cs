@@ -10,9 +10,9 @@ namespace SmartClipboard.UI
     internal static class Art
     {
         // One palette for the copy button, dial, overlay windows and tray.
-        internal static readonly Color Ink = C(0xFAF8F3), Paper = C(0x242321), Dim = C(0xC0BBB4),
-            Quiet = C(0x494641), Soft = C(0x312F2C), Orange = C(0xFFA460), Peach = C(0x4C3527),
-            Clay = C(0xFFBC87), White = Color.White, Deep = C(0x1A1917);
+        internal static readonly Color Ink = C(0xF6F4EF), Paper = C(0x212120), Dim = C(0xBFBCB6),
+            Quiet = C(0x454441), Soft = C(0x30302E), Orange = C(0xFFAC69), Peach = C(0x483426),
+            Clay = C(0xFFC18B), White = Color.White, Deep = C(0x1A1917);
         internal static Color C(int rgb) => Color.FromArgb(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
         internal static Color Mix(Color a, Color b, float t)
         {

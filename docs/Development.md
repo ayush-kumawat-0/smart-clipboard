@@ -13,10 +13,10 @@ dotnet build .\tests\SmartClipboard.Tests.csproj -c Release
 The tests use synthetic samples. The runtime folder contains the native x64 libraries and English and Hindi models copied into the output folder by the project file. Keep those files together when moving a build. The native listener and layered-window checks run on Windows. Run the full test command in a normal interactive desktop session. For packaging, use wixl from msitools in the source root after building the Release output.
 
 ~~~bash
-wixl -a x64 -o SmartClipboard-1.0.2.msi packaging/SmartClipboard.wxs
+wixl -a x64 -o SmartClipboard-1.0.4.msi packaging/SmartClipboard.wxs
 ~~~
 
-The SDK normally appends a Git commit ID to builds from a clone. For the 1.0.2 release, build with SDK 8.0.416 and the following switches before running wixl to omit local commit metadata. Rebuilding the MSI can change package identifiers and timestamps.
+The SDK normally appends a Git commit ID to builds from a clone. For the 1.0.4 release, build with SDK 8.0.416 and the following switches before running wixl to omit local commit metadata. Rebuilding the MSI can change package identifiers and timestamps.
 
 ~~~powershell
 dotnet build SmartClipboard.csproj -c Release -p:EnableSourceControlManagerQueries=false -p:EnableSourceLink=false -p:IncludeSourceRevisionInInformationalVersion=false

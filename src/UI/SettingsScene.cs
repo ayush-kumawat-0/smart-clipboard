@@ -11,19 +11,27 @@ namespace SmartClipboard.UI
         internal Preferences Draft;
         internal string Error;
         private static readonly string[] Titles = { "Show button after copying", "Animate menus", "Smart paste with Ctrl + V" };
-        private static readonly string[] Shortcuts = { "Clipboard history", "Paste next in queue", "Copy screen text", "Keep formatting" };
+        private static readonly string[] Shortcuts = { "Clipboard history", "Paste next in queue", "Copy screen text", "Keep formatting", "Copy to queue" };
         private int switching = -1, switched = -500;
-        internal SettingsScene(Preferences p) : base(438, 565) { Draft = Preferences.Parse(p.Encode()); }
+        internal SettingsScene(Preferences p) : base(438, 656) { Draft = Preferences.Parse(p.Encode()); }
         internal override string Accessible => "Smart Clipboard settings. Select a shortcut to cycle through options. Save or Escape to cancel.";
         internal override bool Activate(string key)
         {
             Error = null;
             if (key == "reset")
             { Draft = new Preferences(); switching = -1; return true; }
+            if (key == "timeout")
+            { Draft.TimeoutIndex = (Draft.TimeoutIndex + 1) % Preferences.QueueSeconds.Length; return true; }
             if (key == "language")
             { Draft.Language = (Draft.Language + 1) % Preferences.Models.Length; return true; }
             if (key.StartsWith("key", StringComparison.Ordinal))
-            { Draft.Rotate(Preferences.Choices[key[3] - '0']); return true; }
+            {
+                var action = Preferences.Choices[key[3] - '0'];
+                Draft.Rotate(action);
+                if (action == HotAction.Enqueue && !Draft.QueueKey)
+                    Draft.Button = true;
+                return true;
+            }
             if (!key.StartsWith("pref", StringComparison.Ordinal))
                 return false;
             switching = key[4] - '0';
@@ -39,7 +47,7 @@ namespace SmartClipboard.UI
         }
         protected override void Paint(Graphics g)
         {
-            Card(g, 16, 14, 406, 529, 23);
+            Card(g, 16, 14, 406, 620, 23);
             Mark(g, 48, 49, 22, 1);
             Label(g, "Settings", 70, 48, 20, Ink, true, 250);
             Button(g, "close", "", 362, 33, 34, 31, false, false, "close");
@@ -63,7 +71,7 @@ namespace SmartClipboard.UI
             Stroke(g, 43, 274, 394, 274, Quiet);
             Label(g, "Shortcuts", 43, 297, 14.5f, Ink, true, 125);
             Label(g, "Click a key to change it", 300, 297, 11.8f, Dim);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < Shortcuts.Length; i++)
             {
                 int y = 333 + i * 39;
                 Label(g, Shortcuts[i], 43, y, 13.2f, Ink, false, 183);
@@ -72,10 +80,11 @@ namespace SmartClipboard.UI
                 else
                     Button(g, "key" + i, Draft.Key(Preferences.Choices[i]), 244, y - 16, 150, 32);
             }
-            if (Error != null)
-                Label(g, Error, 43, 479, 11.8f, Clay, true, 354);
-            Button(g, "reset", "Reset defaults", 43, 492, 139, 35);
-            Button(g, "save", "Save settings", 245, 492, 149, 35, true);
+            Label(g, "Clear inactive queue after", 43, 532, 13.2f, Ink, false, 193);
+            Button(g, "timeout", Preferences.QueueLabels[Draft.TimeoutIndex], 244, 516, 150, 32, false, true);
+            Label(g, Error ?? "Each queued item lasts up to 5 min. Saved groups stay.", 43, 566, 11.6f, Error == null ? Dim : Clay, Error != null, 355);
+            Button(g, "reset", "Reset defaults", 43, 583, 139, 35);
+            Button(g, "save", "Save settings", 245, 583, 149, 35, true);
         }
     }
     internal sealed class TrayRenderer : ToolStripProfessionalRenderer

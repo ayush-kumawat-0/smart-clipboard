@@ -22,8 +22,9 @@ namespace SmartClipboard
         private readonly Icon icon;
         private readonly Stream iconStream;
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
-        private readonly Timer settle = new Timer { Interval = 15 }, expiry = new Timer { Interval = 30000 }, dispatch = new Timer { Interval = 16 }, restore = new Timer { Interval = 680 }, rebind = new Timer { Interval = 65 };
+        private readonly Timer settle = new Timer { Interval = 15 }, expiry = new Timer { Interval = 5000 }, dispatch = new Timer { Interval = 16 }, restore = new Timer { Interval = 680 }, rebind = new Timer { Interval = 65 };
         private FloatingLayer popup;
+        private readonly System.Diagnostics.Stopwatch sinceCopy = new System.Diagnostics.Stopwatch();
         private Clip current, backup;
         private uint version, restoreAt;
         private int retries, restoreAttempts;
@@ -52,11 +53,14 @@ namespace SmartClipboard
         {
             revisions = new ClipboardRules(clipboard.Version);
             version = clipboard.Version;
+            board.QueueIdle = TimeSpan.FromSeconds(Preferences.QueueSeconds[options.TimeoutIndex]);
             try
             {
-                int minutes = Convert.ToInt32(Registry.GetValue(Pref, "Minutes", 60));
-                if (new[] { 15, 60, 480, 1440 }.Contains(minutes))
+                int minutes = Convert.ToInt32(Registry.GetValue(Pref, "Minutes", 15));
+                if (Board.HistoryMinutes.Contains(minutes))
                     board.Lifetime = TimeSpan.FromMinutes(minutes);
+                else if (minutes > 60)
+                    board.Lifetime = TimeSpan.FromHours(1);
             }
             catch (Exception) { /* Session settings still work. */ }
             iconStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Tray.ico");
@@ -111,7 +115,7 @@ namespace SmartClipboard
             menu.BackColor = Art.Paper;
             menu.ForeColor = Art.Ink;
             var login = new ToolStripMenuItem("Start at sign-in");
-            var state = new ToolStripMenuItem("Smart Clipboard  ·  1.0.2") { Enabled = false };
+            var state = new ToolStripMenuItem("Smart Clipboard  ·  1.0.4") { Enabled = false };
             menu.Items.Add(state);
             var history = menu.Items.Add("Clipboard history", null, (s, e) => History(0, lastTarget));
             menu.Items.Add("Paste queue", null, (s, e) => History(1, lastTarget));
@@ -153,7 +157,7 @@ namespace SmartClipboard
                 windows.Enabled = !writing && job == null && !dispatching;
                 login.Enabled = StartAtLogin.TryRead(out bool enabled);
                 login.Checked = enabled;
-                state.Text = bindWarning || shortcutWarning ? "Shortcut in use by another app" : shelfUnavailable ? "Saved groups unavailable" : "Smart Clipboard  ·  1.0.2";
+                state.Text = bindWarning || shortcutWarning ? "Shortcut in use by another app" : shelfUnavailable ? "Saved groups unavailable" : "Smart Clipboard  ·  1.0.4";
             };
             login.Click += (s, e) =>
             {
@@ -174,12 +178,15 @@ namespace SmartClipboard
         }
         private void Expire()
         {
-            if (board.Expire(DateTime.UtcNow))
+            int beforeRecent = board.Recent.Count, beforeQueue = board.Line.Count;
+            if (!board.Expire(DateTime.UtcNow))
+                return;
+            if (popup?.Page is HistoryScene panel)
             {
-                if (popup?.Page is HistoryScene)
-                    Clear();
-                UpdateTip();
+                panel.RefreshExpired(beforeRecent, beforeQueue);
+                popup.Redraw();
             }
+            UpdateTip();
         }
         private async Task<bool> Save(List<SavedGroup> groups)
         {
@@ -222,7 +229,7 @@ namespace SmartClipboard
         private async void Capture()
         {
             settle.Stop();
-            if (capturing || closed)
+            if (capturing || closed || adding != null)
                 return;
             uint seq = clipboard.Version;
             if (!revisions.IsNew(seq))
@@ -289,7 +296,13 @@ namespace SmartClipboard
                 var held = current;
                 var id = version;
                 var target = copiedFrom;
-                Show(new CopyPill(), Cursor.Position, key => Wheel(held, id, target, Cursor.Position));
+                ShowCopy(new CopyPill(), Cursor.Position, key =>
+                {
+                    if (key == "enqueue")
+                    { AddCurrent(held, id, target); return; }
+                    if (key == "open")
+                        Wheel(held, id, target, Cursor.Position);
+                });
             }
         }
         private void BindPaste()
@@ -329,6 +342,8 @@ namespace SmartClipboard
             var panel = new HistoryScene(board, tab);
             panel.WriteGroups = Save;
             panel.NextKey = options.Key(HotAction.Next);
+            panel.AddKey = options.QueueKey ? options.Key(HotAction.Enqueue) : "+ Queue";
+            panel.IdleLabel = Preferences.QueueLabels[options.TimeoutIndex];
             panel.LifetimeChanged = () =>
             {
                 try
@@ -394,7 +409,7 @@ namespace SmartClipboard
         private void Restore()
         {
             restore.Stop();
-            if (!closed && (job != null || writing || dispatching))
+            if (!closed && (job != null || writing || dispatching || adding != null))
             { restore.Start(); return; }
             var item = backup;
             if (item != null && PastePlan.RestoreAllowed(restoreAt, clipboard.Version, clipboard.OwnsContent))
@@ -414,6 +429,14 @@ namespace SmartClipboard
         {
             if (closed || modal)
                 return;
+            if (adding != null)
+            {
+                if (key != HotAction.Next)
+                    return;
+                var destination = new PasteTarget();
+                if (!await adding.Task || closed || modal || !destination.Current)
+                    return;
+            }
             if (key == HotAction.Next && job != null && job.Queue)
             {
                 if (!savingImage && job.Target.Current && job.Extra + 1 < board.Line.Count - board.Position)
@@ -428,6 +451,8 @@ namespace SmartClipboard
             }
             if (writing || dispatching || job != null)
                 return;
+            if (key == HotAction.Enqueue)
+            { CopyToQueue(); return; }
             if (key == HotAction.Screen)
             { CopyScreen(); return; }
             if (key == HotAction.Next && popup?.Page is HistoryScene panel && panel.CanPasteNext)
@@ -478,7 +503,7 @@ namespace SmartClipboard
         {
             Expire();
             if (board.Next == null)
-            { Notify(board.Line.Count == 0 ? "Queue is empty" : "Queue complete. Restart in Queue."); return; }
+            { Notify(board.Line.Count == 0 ? EmptyHint : "Queue complete. Restart in Queue."); return; }
             Begin(new Job { Target = target, Expected = clipboard.Version, Item = board.Next, Queue = true, Extra = Math.Min(extra, board.Line.Count - board.Position - 1) }, returnFocus);
         }
         private void OfferCopy(Job request)
@@ -537,8 +562,8 @@ namespace SmartClipboard
             { OfferCopy(j); return; }
             if (j.Expected != clipboard.Version)
             { Notify("Copy changed. Paste cancelled."); return; }
-            if (j.Queue && board.Next != j.Item)
-            { Notify("Queue changed. Try again."); return; }
+            if (j.Queue && (board.ExpireQueue(DateTime.UtcNow) || board.Next != j.Item))
+            { UpdateTip(); Notify("Queue changed. Check Queue."); return; }
             if (j.Selection != null)
             {
                 checkingSelection = true;
@@ -591,7 +616,7 @@ namespace SmartClipboard
             if (needsWrite)
             {
                 var status = await TryWrite(j.Item, expected, j.Rich, () =>
-                    j.Target.Current && (j.Queue ? !PasteTarget.OtherModifiers && board.Next == j.Item : !PasteTarget.Waiting));
+                    j.Target.Current && (j.Queue ? !PasteTarget.OtherModifiers && !board.ExpireQueue(DateTime.UtcNow) && board.Next == j.Item : !PasteTarget.Waiting));
                 if (closed)
                     return;
                 if (status != ClipStatus.Ready)
@@ -620,8 +645,8 @@ namespace SmartClipboard
             { restore.Stop(); restore.Start(); }
             if (expected != clipboard.Version)
             { Notify("Copy changed. Paste cancelled."); return; }
-            if (j.Queue && board.Next != j.Item)
-            { Notify("Queue changed. Try again."); return; }
+            if (j.Queue && (board.ExpireQueue(DateTime.UtcNow) || board.Next != j.Item))
+            { UpdateTip(); Notify("Queue changed. Check Queue."); return; }
             // Another hotkey may still be down after a delayed clipboard write.
             if (j.Queue)
             {
@@ -629,7 +654,7 @@ namespace SmartClipboard
                     await Task.Delay(12);
                 if (closed)
                     return;
-                if (!j.Target.Current || board.Next != j.Item || expected != clipboard.Version || WaitingFor(j))
+                if (!j.Target.Current || board.ExpireQueue(DateTime.UtcNow) || board.Next != j.Item || expected != clipboard.Version || WaitingFor(j))
                 { Notify("Queue paused. Check the destination."); return; }
             }
             if (!clipboard.Bind(HotAction.Plain, false))
@@ -669,6 +694,15 @@ namespace SmartClipboard
                 Notify(message, 1350);
         }
 
+        private void ShowCopy(CopyPill pill, Point at, Action<string> action)
+        {
+            long gap = sinceCopy.IsRunning ? sinceCopy.ElapsedMilliseconds : -1;
+            sinceCopy.Restart();
+            // A slow clipboard provider may return during the next selection.
+            if (Control.MouseButtons != MouseButtons.None)
+            { Clear(); return; }
+            Show(pill.AfterCopy(gap), at, action);
+        }
         private void Show(Scene page, Point at, Action<string> action)
         {
             Clear();
